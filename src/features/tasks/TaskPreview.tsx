@@ -29,7 +29,7 @@ export const TaskPreview = forwardRef<SheetHandle, { task: TaskRow | null; actio
   };
 
   const status = task ? statusColors(colors, Number(task.status)) : null;
-  const due = task ? { status: task.status, risk: task.risk, dueAt: task.due_at, dueDate: task.task_due_date, dueTime: task.task_due_time } : null;
+  const due = task ? { status: task.status, risk: task.risk, riskReason: task.risk_reason, dueAt: task.due_at, dueDate: task.task_due_date, dueTime: task.task_due_time } : null;
   const risk = due ? riskChip(due) : null;
   const where = task?.outlet_name ?? task?.lead_name ?? null;
 

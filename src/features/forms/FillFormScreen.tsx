@@ -1,7 +1,7 @@
 import { usePreventRemove } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import Animated, { Easing, SlideInLeft, SlideInRight, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,9 +48,13 @@ import { radius, space } from '../../theme/tokens';
 import { fonts } from '../../theme/type';
 import { AnswerRows, usePeople } from './AnswerRows';
 import { FormElementView } from './FormField';
+import { OutletPicker, type PickedOutlet } from './OutletPicker';
 
 type Mode = NonNullable<RootStackParamList['FillForm']['mode']>;
 type Parent = { id: number; reference: string; title: string };
+
+/** The first step of a form that asks which outlet a record is about (not a section of the form). */
+const OUTLET_STEP = '__outlet';
 
 /**
  * Fill in a form, one section per screen, then Check and send. The same
@@ -58,7 +62,7 @@ type Parent = { id: number; reference: string; title: string };
  * on yet, and fills in a step that is someone's turn.
  */
 export function FillFormScreen({ route, navigation }: RootScreenProps<'FillForm'>) {
-  const { formId, entryId, parent } = route.params;
+  const { formId, entryId, parent, outlet } = route.params;
   const mode: Mode = route.params.mode ?? 'new';
   const needsEntry = (mode === 'edit' || mode === 'stage') && !!entryId;
 
@@ -94,7 +98,7 @@ export function FillFormScreen({ route, navigation }: RootScreenProps<'FillForm'
     initial = Object.fromEntries(entry.data.form_elements.map((a) => [a.id, a.value]));
   }
 
-  return <FillFlow mode={mode} form={def!} entry={entry.data ?? null} initial={initial} initialParent={parent ?? null} navigation={navigation} />;
+  return <FillFlow mode={mode} form={def!} entry={entry.data ?? null} initial={initial} initialParent={parent ?? null} initialOutlet={outlet ?? null} navigation={navigation} />;
 }
 
 function Frame({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
@@ -125,10 +129,12 @@ interface FlowProps {
   entry: Entry | null;
   initial: Answers;
   initialParent: Parent | null;
+  /** Started from an outlet: the outlet step is skipped. */
+  initialOutlet: PickedOutlet | null;
   navigation: RootScreenProps<'FillForm'>['navigation'];
 }
 
-function FillFlow({ mode, form, entry, initial, initialParent, navigation }: FlowProps) {
+function FillFlow({ mode, form, entry, initial, initialParent, initialOutlet, navigation }: FlowProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -142,9 +148,11 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
   const [touched, setTouched] = useState(false);
   const [title, setTitle] = useState('');
   const [parent, setParent] = useState<Parent | null>(initialParent);
+  const [outlet, setOutlet] = useState<PickedOutlet | null>(initialOutlet);
   const [need, setNeed] = useState<NeedsAssignee | null>(null);
   const assigneeSheet = useRef<SheetHandle>(null);
   const parentSheet = useRef<SheetHandle>(null);
+  const outletSheet = useRef<SheetHandle>(null);
   const leaving = useRef(false);
   const scroller = useRef<KeyboardAwareScrollViewRef>(null);
   const fieldsY = useRef(0);
@@ -157,13 +165,20 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
   const deferred = useMemo(() => new Set(form.deferred_element_ids ?? []), [form]);
   const editable = useMemo(() => new Set(entry?.editable_element_ids ?? []), [entry]);
   const isStage = mode === 'stage';
+  // "Records are about an outlet": asked when the record starts, never when changing it.
+  const asksOutlet = !!form.asks_outlet && (mode === 'new' || mode === 'again');
+  // Started from an outlet, it is already known: no step, just the About row with Change.
+  const outletStep = asksOutlet && !initialOutlet;
   const canAnswer = (el: FormElement) => (isStage ? editable.has(el.id) : !deferred.has(el.id));
 
   const steps = useMemo(() => {
-    if (!isStage) return buildSteps(schema, visible, (el) => !deferred.has(el.id));
+    if (!isStage) {
+      const sections = buildSteps(schema, visible, (el) => !deferred.has(el.id));
+      return outletStep ? [{ id: OUTLET_STEP, title: 'Which outlet is it about?', elements: [] }, ...sections] : sections;
+    }
     const hidden = (el: FormElement) => entry?.field_permissions?.[el.id] === 'hidden';
     return buildSteps(schema, visible, (el) => !hidden(el)).filter((s) => s.elements.some((el) => editable.has(el.id)));
-  }, [isStage, schema, visible, deferred, editable, entry]);
+  }, [isStage, outletStep, schema, visible, deferred, editable, entry]);
 
   const index = Math.min(step, steps.length);
   const reviewing = index >= steps.length;
@@ -177,6 +192,12 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
     setAnswers((prev) => ({ ...prev, [id]: value }));
     if (errors[id]) setErrors(({ [id]: _, ...rest }) => rest);
   };
+  const pickOutlet = (o: PickedOutlet) => {
+    haptic.selection();
+    setTouched(true);
+    setOutlet(o);
+    if (errors[OUTLET_STEP]) setErrors(({ [OUTLET_STEP]: _, ...rest }) => rest);
+  };
   const setFieldFiles = (id: string, list: LocalFile[]) => {
     setTouched(true);
     setFiles((prev) => ({ ...prev, [id]: list }));
@@ -184,6 +205,7 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
   };
 
   const checkStep = (s: FormStep): Record<string, string> => {
+    if (s.id === OUTLET_STEP) return outlet ? {} : { [OUTLET_STEP]: 'Choose the outlet this record is about.' };
     const out: Record<string, string> = {};
     for (const el of s.elements) {
       if (!isField(el) || !canAnswer(el)) continue;
@@ -264,7 +286,7 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
       const body = { answers: payload(), files, assigneeIds };
       if (mode === 'edit') return updateEntry(entry!.id, body);
       if (mode === 'stage') return fillStage(entry!.id, body);
-      return submitForm(form.id, { ...body, recordTitle: title.trim() || defaultTitle, parentId: parent?.id ?? null });
+      return submitForm(form.id, { ...body, recordTitle: title.trim() || defaultTitle, parentId: parent?.id ?? null, leadId: asksOutlet ? (outlet?.id ?? null) : null });
     },
     onSuccess: (res) => {
       // The Sent screen's ring plays the success haptic as it closes.
@@ -290,6 +312,13 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
       }
       haptic.error();
       const problems = answerErrors(e);
+      // The server refused the outlet (not one this person may file for): back to choosing it.
+      if (problems.lead_id) {
+        setErrors({ [OUTLET_STEP]: problems.lead_id });
+        if (outletStep) go(0);
+        else Alert.alert('Choose another outlet', problems.lead_id);
+        return;
+      }
       const at = steps.findIndex((s) => s.elements.some((el) => problems[el.id]));
       if (at >= 0) {
         setErrors(problems);
@@ -321,7 +350,7 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
           ) : (
             <CloseButton onPress={close} />
           )}
-          <Text variant="captionStrong" align="center" numberOfLines={1} style={styles.headerTitle}>
+          <Text variant="captionStrong" align="center" numberOfLines={2} style={styles.headerTitle}>
             {form.name}
           </Text>
           <View style={styles.reviewSide} />
@@ -331,10 +360,11 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
           <View style={styles.header}>
             <CloseButton onPress={close} />
             <View style={styles.headerMiddle}>
-              <Text variant="captionStrong" align="center" numberOfLines={1} style={styles.formName}>
+              {/* Two lines before a long form name is cut, rather than one. */}
+              <Text variant="captionStrong" align="center" numberOfLines={2} style={styles.formName}>
                 {form.name}
               </Text>
-              <Text variant="footnote" color="ink2" align="center" numberOfLines={1}>
+              <Text variant="footnote" color="ink2" align="center" numberOfLines={2}>
                 {isStage || mode === 'edit' ? (entry?.record_title ?? '') : (form.group?.name ?? '')}
               </Text>
             </View>
@@ -366,10 +396,13 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
                 parentSheet.current?.open();
               }}
               onRemoveParent={() => setParent(null)}
+              outlet={asksOutlet ? outlet : undefined}
+              onChangeOutlet={() => (outletStep ? go(0) : outletSheet.current?.open())}
               onEdit={go}
             />
           ) : current ? (
             <View>
+              {asksOutlet && !outletStep && index === 0 && outlet ? <AboutOutlet outlet={outlet} onChange={() => outletSheet.current?.open()} style={styles.aboutTop} /> : null}
               {steps.length > 1 ? (
                 <Text variant="captionStrong" color="brandInk" style={styles.stepOf}>
                   Step {index + 1} of {steps.length}
@@ -380,7 +413,7 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
               <Text style={[styles.stepTitle, { color: colors.ink }]} accessibilityRole="header">
                 {current.title}
               </Text>
-              {index === 0 && form.description && !isStage ? (
+              {index === (outletStep ? 1 : 0) && form.description && !isStage ? (
                 <Text variant="body" color="ink2" style={styles.intro}>
                   {form.description}
                 </Text>
@@ -390,7 +423,15 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
                   Fill in your part. The other answers are there for you to read.
                 </Text>
               ) : null}
-              <View style={styles.fields} onLayout={(ev) => (fieldsY.current = ev.nativeEvent.layout.y)}>
+              {current.id === OUTLET_STEP ? (
+                <>
+                  <Text variant="body" color="ink2" style={styles.intro}>
+                    The record is filed under this outlet, so it shows on the outlet’s page.
+                  </Text>
+                  <OutletPicker selected={outlet} onPick={pickOutlet} error={errors[OUTLET_STEP]} />
+                </>
+              ) : null}
+              <View style={[styles.fields, current.id === OUTLET_STEP && styles.hidden]} onLayout={(ev) => (fieldsY.current = ev.nativeEvent.layout.y)}>
                 {current.elements.map((el) => (
                   <View key={el.id} onLayout={(ev) => (fieldY.current[el.id] = ev.nativeEvent.layout.y)}>
                     {isField(el) && !canAnswer(el) ? (
@@ -423,8 +464,10 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
         ) : (
           <View style={styles.bar}>
             {index > 0 ? <Button label="Back" variant="secondary" onPress={back} style={styles.backButton} /> : null}
+            {/* "Next" alone: with the step's name ("Next: Shelf and display check") the label wrapped beside Back. The name stays for screen readers. */}
             <Button
-              label={nextTitle ? `Next: ${nextTitle}` : 'Next: Check and send'}
+              label={nextTitle ? 'Next' : 'Check and send'}
+              accessibilityHint={nextTitle ? `Goes to ${nextTitle}` : 'Shows your answers before you send them'}
               icon={<Icon name="arrowRight" size={20} color={colors.primary.fg} strokeWidth={2.2} />}
               iconAfter
               onPress={next}
@@ -452,6 +495,19 @@ function FillFlow({ mode, form, entry, initial, initialParent, navigation }: Flo
           </Pressable>
         ))}
       </Sheet>
+
+      {asksOutlet ? (
+        <Sheet ref={outletSheet} title="Which outlet is it about?" snapPoints={['70%', '92%']}>
+          <OutletPicker
+            inSheet
+            selected={outlet}
+            onPick={(o) => {
+              pickOutlet(o);
+              outletSheet.current?.close();
+            }}
+          />
+        </Sheet>
+      ) : null}
 
       {mode === 'new' || mode === 'again' ? (
         <ParentSheet
@@ -577,10 +633,13 @@ interface ReviewProps {
   parent: Parent | null;
   onParent: () => void;
   onRemoveParent: () => void;
+  /** The outlet the record is about; undefined when the form does not ask. */
+  outlet?: PickedOutlet | null;
+  onChangeOutlet: () => void;
   onEdit: (step: number) => void;
 }
 
-function Review({ mode, form, steps, answers, files, entry, names, canAnswer, title, onTitle, defaultTitle, parent, onParent, onRemoveParent, onEdit }: ReviewProps) {
+function Review({ mode, form, steps, answers, files, entry, names, canAnswer, title, onTitle, defaultTitle, parent, onParent, onRemoveParent, outlet, onChangeOutlet, onEdit }: ReviewProps) {
   const colors = useColors();
   const starting = mode === 'new' || mode === 'again';
   const preview = starting ? processPreview(form.process) : [];
@@ -591,6 +650,8 @@ function Review({ mode, form, steps, answers, files, entry, names, canAnswer, ti
       <Text style={[styles.reviewTitle, { color: colors.ink }]} accessibilityRole="header">
         {mode === 'edit' ? 'Check your changes' : 'Check and send'}
       </Text>
+
+      {outlet !== undefined ? <AboutOutlet outlet={outlet} onChange={onChangeOutlet} onCard style={styles.reviewCard} /> : null}
 
       {starting ? (
         <Card padded style={styles.reviewCard}>
@@ -727,6 +788,30 @@ function PreviewRow({ step, last }: { step: PreviewStep; last: boolean }) {
   );
 }
 
+/** The outlet a new record is about, with Change. Tinted over a step's fields; a card among the review's cards. */
+function AboutOutlet({ outlet, onChange, onCard = false, style }: { outlet: PickedOutlet | null; onChange: () => void; onCard?: boolean; style?: StyleProp<ViewStyle> }) {
+  const colors = useColors();
+  const bg = onCard || colors.scheme === 'dark' ? colors.panel : colors.ground;
+  return (
+    <View style={[styles.about, { backgroundColor: bg, borderColor: colors.cardRing }, style]}>
+      <Icon name="outlets" size={22} color={colors.ink2} />
+      <View style={styles.flex}>
+        <Text variant="footnote" color="ink2">
+          About
+        </Text>
+        <Text variant="rowTitle" color={outlet ? 'ink' : 'muted'}>
+          {outlet?.name ?? 'No outlet chosen'}
+        </Text>
+      </View>
+      <PressableScale onPress={onChange} accessibilityRole="button" accessibilityLabel={outlet ? `Change the outlet, ${outlet.name}` : 'Choose the outlet'} style={styles.textButton}>
+        <Text variant="captionStrong" color="link" style={styles.link15}>
+          {outlet ? 'Change' : 'Choose'}
+        </Text>
+      </PressableScale>
+    </View>
+  );
+}
+
 /* ----- linking to an earlier record ----- */
 
 
@@ -794,6 +879,9 @@ const styles = StyleSheet.create({
   segment: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
   segmentFill: { height: '100%', backgroundColor: '#0D729E' },
   stepOf: { marginTop: 24, marginHorizontal: 20 },
+  about: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 6, paddingLeft: 16, paddingRight: 10, borderRadius: radius.card, borderWidth: 1 },
+  aboutTop: { marginTop: 20, marginHorizontal: space.gutter },
+  hidden: { display: 'none' },
   stepTitle: { marginTop: 2, marginHorizontal: 20, fontFamily: fonts.semibold, fontSize: 28, lineHeight: 34, letterSpacing: -0.7 },
   intro: { marginTop: 8, marginHorizontal: 20 },
   fields: { marginTop: 28, marginHorizontal: 20, gap: 28 },

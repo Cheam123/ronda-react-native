@@ -88,8 +88,10 @@ export function PersonScreen({ route, navigation }: RootScreenProps<'Person'>) {
         <IconButton onPress={() => messageNumber(person.mobile, undefined, `${first} has no mobile number saved.`)} accessibilityLabel={`Message ${first}`}>
           <Icon name="message" size={20} color={colors.body} />
         </IconButton>
+        {/* Short, beside two buttons: their name is in the header just above, and a long one wrapped the label. */}
         <Button
-          label={`Add a task for ${first}`}
+          label="Add a task"
+          accessibilityLabel={`Add a task for ${first}`}
           variant="brand"
           size="medium"
           icon={<Icon name="plus" size={18} color={colors.brandInk} strokeWidth={2.2} />}

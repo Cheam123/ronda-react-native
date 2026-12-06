@@ -100,7 +100,7 @@ export function TaskScreen({ route, navigation }: RootScreenProps<'Task'>) {
   if (firstStatus === null) setFirstStatus(shownStatus);
   else if (!statusChanged && shownStatus !== firstStatus) setStatusChanged(true);
   const chip = statusColors(colors, shownStatus);
-  const due = { status: t.status, risk: t.risk, dueAt: t.due_at, dueDate: t.task_due_date, dueTime: t.task_due_time };
+  const due = { status: t.status, risk: t.risk, riskReason: t.risk_reason, dueAt: t.due_at, dueDate: t.task_due_date, dueTime: t.task_due_time };
   const risk = shownStatus <= 2 ? riskChip(due) : null;
   const checker = t.checker ?? 'Your manager';
   const outletName = t.outlet_name ?? t.lead ?? 'Outlet';
@@ -294,7 +294,7 @@ export function TaskScreen({ route, navigation }: RootScreenProps<'Task'>) {
       ) : null}
 
       <View style={styles.block}>
-        <ProgressSteps index={stepIndex(shownStatus)} />
+        <ProgressSteps index={stepIndex(shownStatus)} checker={t.checker_id != null && t.checker_id === user?.id ? 'you' : firstName(t.checker)} />
       </View>
 
       <Card style={[styles.block, styles.details]}>
@@ -371,28 +371,23 @@ export function TaskScreen({ route, navigation }: RootScreenProps<'Task'>) {
             placeholder="For example: collected the payment in cash"
             style={styles.sheetInput}
           />
-          <View style={styles.salesRow}>
-            <View style={styles.flex}>
-              <TextField
-                inSheet
-                label="Sales amount"
-                optional
-                value={sales}
-                onChangeText={setSales}
-                error={salesError}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                leading={
-                  <Text variant="body" color="ink2" style={styles.rm}>
-                    RM
-                  </Text>
-                }
-              />
-            </View>
-            <View style={styles.flex}>
-              <TextField inSheet label="Invoice no." optional value={invoice} onChangeText={setInvoice} autoCapitalize="characters" mono placeholder="INV-0000" />
-            </View>
-          </View>
+          {/* One field a row: side by side, "Sales amount (optional)" wrapped onto two lines. */}
+          <TextField
+            inSheet
+            label="Sales amount"
+            optional
+            value={sales}
+            onChangeText={setSales}
+            error={salesError}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            leading={
+              <Text variant="body" color="ink2" style={styles.rm}>
+                RM
+              </Text>
+            }
+          />
+          <TextField inSheet label="Invoice no." optional value={invoice} onChangeText={setInvoice} autoCapitalize="characters" mono placeholder="INV-0000" />
           <PhotoStrip photos={photos} onChange={setPhotos} />
         </View>
       </Sheet>
@@ -468,6 +463,5 @@ const styles = StyleSheet.create({
   // Rows sit closer under the title than fields do, as in every other More sheet.
   moreBody: { marginTop: 8 },
   sheetInput: { fontSize: 17, lineHeight: 24 },
-  salesRow: { flexDirection: 'row', gap: 12 },
   rm: { marginRight: 6 },
 });

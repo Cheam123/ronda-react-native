@@ -20,10 +20,12 @@ import { useColors } from '../../theme/ThemeProvider';
 import { radius } from '../../theme/tokens';
 import { fonts } from '../../theme/type';
 
-/** Up to this many short options show as buttons side by side; more open a list. */
+/** Up to this many options show on the page, one a row; more open a list. */
 const PILL_MAX = 4;
-/** Two to a row fit a longer label than three to a row. */
-const pillLabelMax = (count: number) => (count === 3 ? 12 : 20);
+/** A row holds a label this long (wrapping onto a second line); a longer one opens a list. */
+const ROW_LABEL_MAX = 40;
+/** Two options this short sit side by side (Yes / No); anything longer stacks. */
+const SIDE_BY_SIDE_MAX = 10;
 /** More options than this and a choose-many field opens a list too. */
 const CHIP_MAX = 24;
 /** A chosen chip is the same brand blue in light and dark (the FillForm2 boards). */
@@ -239,11 +241,12 @@ function addDays(days: number): Date {
 
 function SingleChoice({ element, value, onChange, error, hint }: { element: FieldElement; value: string | null; onChange: (v: AnswerValue) => void; error?: string; hint?: string | null }) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   const options = optionList(element);
-  const pills = options.length > 0 && options.length <= PILL_MAX && options.every((o) => o.length <= pillLabelMax(options.length));
+  const inline = options.length > 0 && options.length <= PILL_MAX && options.every((o) => o.length <= ROW_LABEL_MAX);
   const labelId = `lbl-${element.id}`;
 
-  if (!pills) {
+  if (!inline) {
     return (
       <SelectField
         label={element.label}
@@ -258,12 +261,13 @@ function SingleChoice({ element, value, onChange, error, hint }: { element: Fiel
     );
   }
 
-  const dark = colors.scheme === 'dark';
-  const columns = options.length === 4 ? 2 : options.length;
+  // One choice a row (the roomier choices board, option A); only two short
+  // ones share a row, and not at large text, where they would wrap.
+  const sideBySide = options.length === 2 && fontScale <= 1.35 && options.every((o) => o.length <= SIDE_BY_SIDE_MAX);
   return (
     <View style={styles.field}>
       <FieldLabel element={element} nativeID={labelId} />
-      <View style={styles.pills} accessibilityRole="radiogroup" accessibilityLabelledBy={labelId}>
+      <View style={sideBySide ? styles.choiceRow : styles.choiceStack} accessibilityRole="radiogroup" accessibilityLabelledBy={labelId}>
         {options.map((o) => {
           const on = o === value;
           return (
@@ -274,20 +278,24 @@ function SingleChoice({ element, value, onChange, error, hint }: { element: Fiel
                 // Tapping the chosen one again clears an optional answer.
                 onChange(on && !element.mandatory ? null : o);
               }}
-              scaleTo={0.97}
+              scaleTo={0.98}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               style={[
-                styles.pill,
+                styles.choice,
+                sideBySide && styles.flex,
                 {
-                  flexBasis: `${100 / columns - 3}%`,
+                  // Quiet palette: the chosen one is ink, not blue. The 2 pt
+                  // edge takes back a point of padding so the words stay put.
                   borderWidth: on ? 2 : 1,
-                  borderColor: on ? colors.brand : error ? colors.danger : colors.control,
-                  backgroundColor: on ? colors.brandTint : colors.panel,
+                  paddingHorizontal: on ? 15 : 16,
+                  borderColor: on ? colors.ink : error ? colors.danger : colors.secondary.border,
+                  backgroundColor: colors.panel,
                 },
               ]}
             >
-              <Text variant="bodyStrong" align="center" color={on ? (dark ? '#A6DCF5' : colors.brandInk) : colors.body}>
+              <Radio on={on} error={!!error} />
+              <Text variant="body" style={[styles.choiceText, { fontFamily: on ? fonts.semibold : fonts.medium }]}>
                 {o}
               </Text>
             </PressableScale>
@@ -295,6 +303,16 @@ function SingleChoice({ element, value, onChange, error, hint }: { element: Fiel
         })}
       </View>
       <Feedback error={error} hint={hint} />
+    </View>
+  );
+}
+
+/** The round mark of a choose-one row. Its ring is the control edge (3:1), so the row's own edge can stay light. */
+function Radio({ on, error }: { on: boolean; error: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.radio, { borderColor: on ? colors.ink : error ? colors.danger : colors.control }]}>
+      {on ? <View style={[styles.radioDot, { backgroundColor: colors.ink }]} /> : null}
     </View>
   );
 }
@@ -475,8 +493,12 @@ const styles = StyleSheet.create({
   field: { gap: 8 },
   label: { fontFamily: fonts.semibold },
   reveal: { gap: 8, padding: 16, borderRadius: radius.tile, marginTop: -12 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { flexGrow: 1, minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 10 },
+  choiceStack: { gap: 8 },
+  choiceRow: { flexDirection: 'row', gap: 8 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 12, borderRadius: radius.row },
+  choiceText: { flex: 1, minWidth: 0, lineHeight: 22 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
   chipGroup: { gap: 8, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, borderRadius: 999, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },

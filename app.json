@@ -3,7 +3,7 @@
     "name": "Ronda",
     "slug": "ronda",
     "scheme": "ronda",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -77,8 +77,7 @@
           "defaultChannel": "default"
         }
       ],
-      "./plugins/withBrandAccent",
-      "expo-mlkit-ocr"
+      "./plugins/withBrandAccent"
     ],
     "extra": {
       "eas": {

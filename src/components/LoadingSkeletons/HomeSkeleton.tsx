@@ -22,7 +22,30 @@ export function HomeSkeleton({ variant, label = 'Loading' }: { variant: 'today' 
       {/* Today's summary is usually one line; Team's names how many people, so two. */}
       <TextBone variant="callout" width={variant === 'today' ? '62%' : '88%'} lines={variant === 'today' ? 1 : 2} lastWidth="46%" style={styles.summary} />
 
-      <View style={[styles.tiles, large && styles.tilesStacked]}>
+      {variant === 'today' ? (
+        // Today's round leads a rep's day: its head, then the next outlet's card.
+        <View style={styles.round}>
+          <View style={styles.sectionHead}>
+            <TextBone variant="section" width="44%" style={styles.grow} />
+            <TextBone variant="captionStrong" width={86} />
+          </View>
+          <SkeletonCard style={styles.focus}>
+            <TextBone variant="rowTitle" width="58%" style={styles.focusName} />
+            <TextBone variant="subhead" width="40%" style={styles.focusLine} />
+            <TextBone variant="body" width="96%" lines={2} lastWidth="64%" style={styles.focusPlan} />
+            <View style={[styles.focusMeta, { borderTopColor: colors.divider }]}>
+              <TextBone variant="caption" width="42%" />
+              <TextBone variant="caption" width="90%" lines={2} lastWidth="56%" />
+            </View>
+            <View style={[styles.focusButtons, large && styles.tilesStacked]}>
+              <Bone height={48} radius={radius.button} style={styles.grow} />
+              <Bone height={48} radius={radius.button} style={styles.grow} />
+            </View>
+          </SkeletonCard>
+        </View>
+      ) : null}
+
+      <View style={[styles.tiles, variant === 'today' && styles.tilesAfterRound, large && styles.tilesStacked]}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={[large ? styles.tileRow : styles.tile, { backgroundColor: colors.panel, borderColor: colors.cardRing }]}>
             <View style={styles.tileLabel}>
@@ -77,6 +100,14 @@ const styles = StyleSheet.create({
   summary: { marginTop: 10, marginHorizontal: 20 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20, marginHorizontal: space.gutter },
   tilesStacked: { flexDirection: 'column' },
+  tilesAfterRound: { marginTop: 32 },
+  round: { marginTop: 28, marginHorizontal: space.gutter },
+  focus: { marginHorizontal: 0, padding: 18 },
+  focusName: { minHeight: 26 },
+  focusLine: { marginTop: 8 },
+  focusPlan: { marginTop: 12 },
+  focusMeta: { gap: 10, marginTop: 14, paddingTop: 14, borderTopWidth: 1 },
+  focusButtons: { flexDirection: 'row', gap: 10, marginTop: 16 },
   tile: { flexBasis: '40%', flexGrow: 1, minHeight: 92, borderRadius: radius.tile, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, justifyContent: 'space-between', gap: 8 },
   tileRow: { minHeight: 72, borderRadius: radius.tile, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   tileLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },

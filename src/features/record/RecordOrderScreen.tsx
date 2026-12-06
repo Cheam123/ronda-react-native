@@ -41,6 +41,8 @@ interface Line {
   suggested: boolean;
   /** The suggested quantity, for the "Use 8 kg" tip. */
   tip: number | null;
+  /** The product suggestion it was started from, kept on the saved line. */
+  suggestionId: number | null;
 }
 
 /** Record an order: repeat the last one, add the suggested products, or pick products. */
@@ -62,9 +64,18 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
   const lastOrder = (orders.data ?? []).find((o) => o.status !== 'cancelled');
   // The products a suggestion asked for, and how much of each.
   const recByProduct = useMemo(
-    () => new Map<number, { recommended_qty: number }>((suggestedLines ?? []).map((s) => [s.productId, { recommended_qty: s.quantity }])),
+    () => new Map<number, { recommended_qty: number | null; suggestionId: number | null }>((suggestedLines ?? []).map((s) => [s.productId, { recommended_qty: s.quantity, suggestionId: s.suggestionId ?? null }])),
     [suggestedLines],
   );
+  // What this outlet ordered before, by how many orders each product was on: the picker starts with these.
+  const boughtBefore = useMemo(() => {
+    const times = new Map<number, number>();
+    for (const o of orders.data ?? []) {
+      if (o.status === 'cancelled') continue;
+      for (const id of new Set(o.lines.map((l) => l.product_id))) times.set(id, (times.get(id) ?? 0) + 1);
+    }
+    return times;
+  }, [orders.data]);
   const currency = products.data?.currency ?? 'RM';
 
   // Products from a suggestion arrive pre-filled at the suggested quantity.
@@ -76,7 +87,7 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
       suggestedLines
         .map((s): Line | null => {
           const p = byId.get(s.productId);
-          return p ? { product: p, qty: Math.max(1, Math.round(s.quantity)), suggested: true, tip: s.quantity } : null;
+          return p ? { product: p, qty: Math.max(1, Math.round(s.quantity ?? 1)), suggested: true, tip: s.quantity, suggestionId: s.suggestionId ?? null } : null;
         })
         .filter((l): l is Line => !!l),
     );
@@ -100,7 +111,7 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
         const at = next.findIndex((x) => x.product.id === p.id);
         const rec = recByProduct.get(p.id);
         if (at >= 0) next[at] = { ...next[at], qty: l.quantity };
-        else next.push({ product: p, qty: l.quantity, suggested: !!rec, tip: rec?.recommended_qty ?? null });
+        else next.push({ product: p, qty: l.quantity, suggested: !!rec, tip: rec?.recommended_qty ?? null, suggestionId: rec?.suggestionId ?? null });
       }
       return next;
     });
@@ -112,7 +123,7 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
     setLines((current) => {
       if (current.some((l) => l.product.id === p.id)) return current.map((l) => (l.product.id === p.id ? { ...l, qty: l.qty + 1 } : l));
       const rec = recByProduct.get(p.id);
-      return [...current, { product: p, qty: 1, suggested: !!rec, tip: rec?.recommended_qty ?? null }];
+      return [...current, { product: p, qty: 1, suggested: !!rec, tip: rec?.recommended_qty ?? null, suggestionId: rec?.suggestionId ?? null }];
     });
   };
 
@@ -126,7 +137,7 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
   const allowLeave = useConfirmLeave(active.length > 0 || !!remark.trim(), { title: 'Discard this order?', keep: 'Keep editing' });
 
   const send = useMutation({
-    mutationFn: () => recordOrder(outletId!, active.map((l) => ({ product_id: l.product.id, quantity: l.qty, suggested: l.suggested })), remark.trim() || null),
+    mutationFn: () => recordOrder(outletId!, active.map((l) => ({ product_id: l.product.id, quantity: l.qty, suggested: l.suggested, suggestion_id: l.suggestionId })), remark.trim() || null),
     onSuccess: (order) => {
       queryClient.invalidateQueries({ queryKey: outletKeys.all });
       queryClient.invalidateQueries({ queryKey: homeKey });
@@ -255,7 +266,15 @@ export function RecordOrderScreen({ route, navigation }: RootScreenProps<'Record
         </Animated.View>
       ) : null}
 
-      <ProductPicker ref={picker} products={products.data?.products ?? []} loading={products.isPending} suggestedIds={new Set(recByProduct.keys())} onPick={addProduct} currency={currency} />
+      <ProductPicker
+        ref={picker}
+        products={products.data?.products ?? []}
+        loading={products.isPending}
+        suggestedIds={new Set(recByProduct.keys())}
+        boughtBefore={boughtBefore}
+        onPick={addProduct}
+        currency={currency}
+      />
     </View>
   );
 }
@@ -266,37 +285,35 @@ function OrderLineRow({ line, currency, onQty }: { line: Line; currency: string;
   const unitLabel = p.unit;
   return (
     <View style={[styles.line, { borderBottomColor: colors.divider }]}>
-      <View style={styles.lineTop}>
-        <View style={styles.flex}>
-          <Text variant="bodyStrong">{p.name}</Text>
-          <Text variant="footnote" color="ink2">
-            {formatMoney(p.unit_price, currency)} a {p.unit}
-          </Text>
-          {line.suggested ? (
-            <View style={styles.tagGap}>
-              <Tag size="small" text="Suggested" ink={colors.tones.suggest.ink} bg={colors.tones.suggest.tile} />
-            </View>
-          ) : null}
+      {/* The name has the full width; the amount and its total sit on their own row under it.
+          Beside a 162 pt stepper, a name like "Monin Caramel Syrup 700ml" had 140 pt and broke into three lines. */}
+      <Text variant="bodyStrong">{p.name}</Text>
+      <Text variant="footnote" color="ink2">
+        {formatMoney(p.unit_price, currency)} a {p.unit}
+      </Text>
+      {line.suggested ? (
+        <View style={styles.tagGap}>
+          <Tag size="small" text="Suggested" ink={colors.tones.suggest.ink} bg={colors.tones.suggest.tile} />
         </View>
-        <View style={styles.qtyCol}>
-          <View style={[styles.stepper, { backgroundColor: colors.scheme === 'dark' ? colors.raised : colors.divider }]}>
-            <PressableScale onPress={() => onQty(line.qty - 1)} accessibilityLabel={line.qty <= 1 ? `Remove ${p.name}` : `One less ${p.name}`} style={styles.step} hitSlop={4}>
-              <Icon name={line.qty <= 1 ? 'trash' : 'minus'} size={18} color={colors.ink} strokeWidth={2.4} />
-            </PressableScale>
-            <QtyField qty={line.qty} unit={unitLabel} name={p.name} onQty={onQty} />
-            <PressableScale onPress={() => onQty(line.qty + 1)} accessibilityLabel={`One more ${p.name}`} style={styles.step} hitSlop={4}>
-              <Icon name="plus" size={18} color={colors.ink} strokeWidth={2.4} />
-            </PressableScale>
-          </View>
-          <Text variant="caption" style={styles.lineTotal}>
-            {formatMoney(line.qty * p.unit_price, currency)}
-          </Text>
+      ) : null}
+      <View style={styles.lineBottom}>
+        <Text variant="subhead" style={[styles.flex, styles.lineTotal]}>
+          {formatMoney(line.qty * p.unit_price, currency)}
+        </Text>
+        <View style={[styles.stepper, { backgroundColor: colors.scheme === 'dark' ? colors.raised : colors.divider }]}>
+          <PressableScale onPress={() => onQty(line.qty - 1)} accessibilityLabel={line.qty <= 1 ? `Remove ${p.name}` : `One less ${p.name}`} style={styles.step} hitSlop={4}>
+            <Icon name={line.qty <= 1 ? 'trash' : 'minus'} size={18} color={colors.ink} strokeWidth={2.4} />
+          </PressableScale>
+          <QtyField qty={line.qty} unit={unitLabel} name={p.name} onQty={onQty} />
+          <PressableScale onPress={() => onQty(line.qty + 1)} accessibilityLabel={`One more ${p.name}`} style={styles.step} hitSlop={4}>
+            <Icon name="plus" size={18} color={colors.ink} strokeWidth={2.4} />
+          </PressableScale>
         </View>
       </View>
       {line.tip && line.qty < line.tip ? (
         <View style={[styles.tip, { backgroundColor: colors.brandTint }]}>
           <Text variant="footnote" color={colors.brandInk} style={styles.flex}>
-            The drink idea suggests {line.tip} {p.unit} a month.
+            The suggestion starts at {line.tip} {p.unit} a month.
           </Text>
           <PressableScale onPress={() => onQty(line.tip!)} accessibilityRole="button" style={[styles.tipButton, { backgroundColor: colors.panel }]}>
             <Text variant="label" color={colors.brandInk}>
@@ -366,14 +383,48 @@ function QtyField({ qty, unit, name, onQty }: { qty: number; unit: string; name:
   );
 }
 
-const ProductPicker = forwardRef<SheetHandle, { products: Product[]; loading: boolean; suggestedIds: Set<number>; onPick: (p: Product) => void; currency: string }>(
-  function ProductPicker({ products, loading, suggestedIds, onPick, currency }, ref) {
+interface PickerProps {
+  products: Product[];
+  loading: boolean;
+  suggestedIds: Set<number>;
+  /** Products this outlet ordered before, by how many orders each was on. */
+  boughtBefore: Map<number, number>;
+  onPick: (p: Product) => void;
+  currency: string;
+}
+
+const ProductPicker = forwardRef<SheetHandle, PickerProps>(
+  function ProductPicker({ products, loading, suggestedIds, boughtBefore, onPick, currency }, ref) {
     const colors = useColors();
     const [query, setQuery] = useState('');
     const q = query.trim().toLowerCase();
+    // Before a search, what the outlet bought before comes first, most often first (as the web's picker).
+    const before = q ? [] : products.filter((p) => boughtBefore.has(p.id)).sort((a, b) => boughtBefore.get(b.id)! - boughtBefore.get(a.id)!);
     const shown = products
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
+      .filter((p) => q || !boughtBefore.has(p.id))
       .sort((a, b) => Number(suggestedIds.has(b.id)) - Number(suggestedIds.has(a.id)));
+    const sub = (p: Product) => `${formatMoney(p.unit_price, currency)} a ${p.unit}`;
+    const row = (p: Product, times?: number) => (
+      <ListRow key={p.id} onPress={() => onPick(p)} accessibilityLabel={`${p.name}, ${times ? `ordered ${plural(times, 'time')}, ` : ''}${sub(p)}`} style={styles.pickRow}>
+        <View style={styles.flex}>
+          <Text variant="bodyStrong">{p.name}</Text>
+          <Text variant="footnote" color="ink2">
+            {times ? (
+              `Ordered ${plural(times, 'time')} · ${sub(p)}`
+            ) : (
+              <>
+                <Text variant="mono" color="ink2" style={styles.sku}>
+                  {p.sku}
+                </Text>
+                {` · ${sub(p)}`}
+              </>
+            )}
+          </Text>
+        </View>
+        {suggestedIds.has(p.id) ? <Tag size="small" text="Suggested" ink={colors.tones.suggest.ink} bg={colors.tones.suggest.tile} /> : null}
+      </ListRow>
+    );
     return (
       <Sheet ref={ref} title="Add a product" snapPoints={['70%', '92%']} onDismiss={() => setQuery('')}>
         <View style={styles.pickerSearch}>
@@ -387,21 +438,21 @@ const ProductPicker = forwardRef<SheetHandle, { products: Product[]; loading: bo
           />
         </View>
         {loading ? <ListSkeleton label="Loading products" rows={4} shape={rowShapes.product} bare /> : null}
-        {shown.map((p) => (
-          <ListRow key={p.id} onPress={() => onPick(p)} accessibilityLabel={`${p.name}, ${formatMoney(p.unit_price, currency)} a ${p.unit}`} style={styles.pickRow}>
-            <View style={styles.flex}>
-              <Text variant="bodyStrong">{p.name}</Text>
-              <Text variant="footnote" color="ink2">
-                <Text variant="mono" color="ink2" style={styles.sku}>
-                  {p.sku}
-                </Text>
-                {` · ${formatMoney(p.unit_price, currency)} a ${p.unit}`}
+        {before.length ? (
+          <>
+            <Text variant="label" color="ink2" accessibilityRole="header" style={styles.pickGroup}>
+              Bought before
+            </Text>
+            {before.map((p) => row(p, boughtBefore.get(p.id)))}
+            {shown.length ? (
+              <Text variant="label" color="ink2" accessibilityRole="header" style={styles.pickGroup}>
+                Other products
               </Text>
-            </View>
-            {suggestedIds.has(p.id) ? <Tag size="small" text="Suggested" ink={colors.tones.suggest.ink} bg={colors.tones.suggest.tile} /> : null}
-          </ListRow>
-        ))}
-        {!loading && shown.length === 0 ? (
+            ) : null}
+          </>
+        ) : null}
+        {shown.map((p) => row(p))}
+        {!loading && q && shown.length === 0 ? (
           <Text variant="subhead" color="ink2" style={styles.noMatch}>
             No products match “{query}”.
           </Text>
@@ -423,9 +474,8 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 22, marginBottom: 8, marginHorizontal: 20 },
   light: { fontFamily: fonts.regular },
   line: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1 },
-  lineTop: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  tagGap: { marginTop: 6 },
-  qtyCol: { alignItems: 'flex-end', gap: 6 },
+  tagGap: { marginTop: 6, flexDirection: 'row' },
+  lineBottom: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
   stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 40, borderRadius: 12 },
   step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   // Wide enough for "12 bottles" or "24 litre", so the steppers in the list line up.
@@ -462,6 +512,7 @@ const styles = StyleSheet.create({
   toastText: { fontSize: 15 },
   pickerSearch: { marginTop: 12, marginBottom: 6 },
   pickRow: { paddingHorizontal: 0 },
+  pickGroup: { marginTop: 16, marginBottom: 2 },
   sku: { fontSize: 12 },
   noMatch: { marginTop: 12 },
 });

@@ -9,6 +9,26 @@ export interface GpsStamp {
   captured_at: string;
 }
 
+/** What is around an outlet (Leads::areaProfile() on the server), the same as the web Area card. */
+export interface OutletArea {
+  source: 'seeded' | 'amazon' | 'none';
+  profiled_at: string;
+  /** Where the customer groups come from: the rep's answer, or what is around the outlet. */
+  customers_from?: 'rep' | 'area' | null;
+  /** Who it serves, in words. */
+  customer_groups?: string[];
+  /** Each kind of area that shows around the outlet, biggest share first. */
+  types: { kind: string; label: string; customers: string; level: 'present' | 'some'; count: number; nearest: number | null; note: string | null }[];
+  /** Two or more kinds of area are present. */
+  mixed_use: boolean;
+  /** Cafés, restaurants and fast food nearby: competition, not an area. */
+  competitors: { count: number; nearest: number | null } | null;
+  /** How far the live lookup searched, in metres; null for the seeded list. */
+  radius: number | null;
+  /** The nearest places, nearest first. */
+  places: { label: string; name: string | null; distance: number | null; competitor: boolean }[];
+}
+
 /** A row of GET leads (LeadController@index), with the mobile extras. */
 export interface OutletRow {
   id: number;
@@ -53,6 +73,8 @@ export interface OutletRow {
   typical_drink_price?: number | null;
   /** The same needs with readable names, for showing only. Missing from an older server. */
   needs?: OutletNeeds;
+  /** What is around the outlet; null before it was ever looked up. Missing from an older server. */
+  area?: OutletArea | null;
   location: GpsStamp | null;
   created_at: string;
 }
@@ -61,6 +83,8 @@ export interface OutletDetail extends Omit<OutletRow, 'kind' | 'last_visit_at' |
   state_id: number | null;
   city_id: number | null;
   attachments: { id: number; name: string; file_path: string; file_type: string; size: number }[];
+  /** Whether "Scan surroundings" can run: Amazon Location is set up, and the outlet has a pin. Missing from an older server. */
+  area_scan?: { available: boolean; located: boolean };
 }
 
 export interface OutletListResult {
@@ -115,15 +139,6 @@ export interface Order {
   lines: OrderLine[];
 }
 
-/** What the rep did with a drink idea. */
-export type FeedbackStatus = 'pitched' | 'accepted' | 'declined';
-
-/** Each drink idea's newest answer at an outlet, and why it was declined, by drink id. */
-export interface RecommendationFeedback {
-  drink_feedback: Record<string, FeedbackStatus>;
-  drink_reasons: Record<string, string>;
-}
-
 export interface OutletTaskRow {
   id: number;
   title: string;
@@ -153,6 +168,49 @@ export interface OutletFilterOptions {
   drink_kinds?: FilterOption[];
   /** What an outlet can want to improve. Missing from an older server. */
   goals?: FilterOption[];
+  /** The map page for the map picker; null (or missing) until the server has a map key, and the form keeps Stamp location. */
+  map_frame?: string | null;
+  /** Whether the map picker can search places. */
+  map_search?: boolean;
+}
+
+/** A place the map picker's search found (GET places/suggest). */
+export interface PlaceSuggestion {
+  id: string;
+  title: string;
+  address: string | null;
+}
+
+/** A place with its position and address, plus the matching state and city ids (places/place and places/reverse). */
+export interface MapPlace {
+  id: string | null;
+  title: string | null;
+  address: string | null;
+  postcode: string | null;
+  state: string | null;
+  city: string | null;
+  state_id: number | null;
+  city_id: number | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+/** Places matching what the rep typed, nearest `near` first. */
+export async function searchPlaces(q: string, near?: { lat: number; lng: number } | null): Promise<PlaceSuggestion[]> {
+  const body = await api.get<{ data: PlaceSuggestion[] }>('places/suggest', { q, lat: near?.lat, lng: near?.lng });
+  return body.data ?? [];
+}
+
+/** The search result the rep picked, with its position. */
+export async function fetchPlace(id: string): Promise<MapPlace> {
+  const body = await api.get<{ data: MapPlace }>('places/place', { id });
+  return body.data;
+}
+
+/** The address at a pin; null when there is none. */
+export async function fetchPlaceAt(lat: number, lng: number): Promise<MapPlace | null> {
+  const body = await api.get<{ data: MapPlace | null }>('places/reverse', { lat, lng });
+  return body.data ?? null;
 }
 
 /** What the outlet needs, with readable names. */
@@ -199,20 +257,14 @@ export async function fetchOutletTasks(leadId: number): Promise<OutletTaskRow[]>
   return body.data?.tasks ?? [];
 }
 
-/** Records what the rep did with a drink idea. 'cleared' takes the last answer back; a reason only goes with a decline. */
-export async function saveRecommendationFeedback(
-  leadId: number,
-  recipeId: number,
-  status: FeedbackStatus | 'cleared',
-  reason?: string,
-): Promise<RecommendationFeedback> {
-  const body = await api.post<{ data: RecommendationFeedback }>('leads/recommendations/feedback', {
-    lead_id: leadId,
-    recipe_id: recipeId,
-    status,
-    ...(reason ? { reason } : {}),
-  });
-  return body.data;
+/**
+ * "Scan surroundings": the server looks up what is around the outlet's pin on
+ * Amazon Location again and saves it. At most once per outlet in five minutes;
+ * a refusal comes back as an error with the wait in its message.
+ */
+export async function scanOutletArea(leadId: number): Promise<{ area: OutletArea | null; message: string }> {
+  const body = await api.post<{ data: { area: OutletArea | null }; message: string | null }>('leads/area-scan', { lead_id: leadId }, 45);
+  return { area: body.data.area, message: body.message ?? 'Scanned.' };
 }
 
 export async function fetchOutletMedia(leadId: number): Promise<MediaSet> {
@@ -296,7 +348,12 @@ export async function fetchProducts(): Promise<{ currency: string; categories: s
   return body.data;
 }
 
-export async function recordOrder(leadId: number, lines: { product_id: number; quantity: number; suggested?: boolean }[], remark?: string | null): Promise<Order> {
+/** suggestion_id: the product suggestion a line was started from; the server keeps it when it is this outlet's. */
+export async function recordOrder(
+  leadId: number,
+  lines: { product_id: number; quantity: number; suggested?: boolean; suggestion_id?: number | null }[],
+  remark?: string | null,
+): Promise<Order> {
   const body = await api.post<{ data: { order: Order } }>('leads/orders/create', { lead_id: leadId, lines, remark: remark || null });
   return body.data.order;
 }

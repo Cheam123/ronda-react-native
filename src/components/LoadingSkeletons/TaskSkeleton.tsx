@@ -54,10 +54,10 @@ export function TaskSkeleton({ variant = 'task', title, label = 'Loading the tas
       )}
 
       <SkeletonCard style={[styles.block, styles.steps]}>
-        {[0, 1, 2, 3, 4].map((i) => (
+        {[36, 88, 42, 64, 86].map((w, i) => (
           <View key={i} style={styles.step}>
             <CircleBone size={24} />
-            <TextBone variant="caption" size={{ fontSize: 12, lineHeight: 15 }} width={48} />
+            <TextBone variant="body" size={{ fontSize: 16, lineHeight: 22 }} width={w} />
           </View>
         ))}
       </SkeletonCard>
@@ -84,8 +84,9 @@ const styles = StyleSheet.create({
   outlet: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
   block: { marginTop: 16 },
   did: { marginTop: 8 },
-  steps: { flexDirection: 'row', paddingTop: 16, paddingBottom: 14, paddingHorizontal: 4 },
-  step: { flex: 1, alignItems: 'center', gap: 6 },
+  // The task progress, one step a row (ProgressSteps).
+  steps: { paddingVertical: 6, paddingHorizontal: 18 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44 },
   details: { paddingHorizontal: 16, paddingVertical: 2 },
   detail: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 13 },
 });

@@ -15,6 +15,7 @@ import { failedToLoad } from '../../lib/query';
 import type { RootScreenProps } from '../../navigation/types';
 import { useColors } from '../../theme/ThemeProvider';
 import { radius, space } from '../../theme/tokens';
+import { OutletAreaCard } from './OutletAreaCard';
 
 /** Everything on file about an outlet: who, where, what kind. */
 export function OutletDetailsScreen({ route, navigation }: RootScreenProps<'OutletDetails'>) {
@@ -98,8 +99,7 @@ export function OutletDetailsScreen({ route, navigation }: RootScreenProps<'Outl
       ) : (
         groups.map((g) => {
           const rows = g.rows.filter((r) => r.value);
-          if (!rows.length) return null;
-          return (
+          const section = rows.length ? (
             <View key={g.title}>
               <Text variant="captionStrong" color="ink2" accessibilityRole="header" style={styles.group}>
                 {g.title}
@@ -110,6 +110,15 @@ export function OutletDetailsScreen({ route, navigation }: RootScreenProps<'Outl
                 ))}
               </Card>
             </View>
+          ) : null;
+          // What is around the outlet follows what it needs, as on the web outlet page.
+          return g.title === 'What the outlet needs' ? (
+            <View key={g.title}>
+              {section}
+              <OutletAreaCard outlet={o} />
+            </View>
+          ) : (
+            section
           );
         })
       )}

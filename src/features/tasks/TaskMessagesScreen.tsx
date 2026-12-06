@@ -144,7 +144,7 @@ export function TaskMessagesScreen({ route, navigation }: RootScreenProps<'TaskM
             Messages
           </Text>
           {title ? (
-            <Text variant="footnote" color="ink2" align="center" numberOfLines={1}>
+            <Text variant="footnote" color="ink2" align="center" numberOfLines={2}>
               {title}
             </Text>
           ) : null}

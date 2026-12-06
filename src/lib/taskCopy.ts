@@ -56,6 +56,8 @@ export interface DueInput {
   dueAt?: string | null;
   dueDate?: string | null;
   dueTime?: string | null;
+  /** Why the server calls it at risk ("Due within 5 h", "80% of the time used"). */
+  riskReason?: string | null;
 }
 
 export function dueMoment(t: DueInput): Date | null {
@@ -89,7 +91,7 @@ export function dueNote(t: DueInput, { prefix = false, now = new Date() }: { pre
   return lead;
 }
 
-/** "Overdue · 4 days" style chip text for a task header. */
+/** "Overdue · 4 days" or, as the web's task page words it, "At risk · due within 5 h". */
 export function riskChip(t: DueInput, now = new Date()): string | null {
   const due = dueMoment(t);
   if (!due || t.risk === 'on_track') return null;
@@ -97,7 +99,8 @@ export function riskChip(t: DueInput, now = new Date()): string | null {
     const days = dayDiff(due, now);
     return days >= 1 ? `Overdue · ${plural(days, 'day')}` : 'Overdue';
   }
-  return 'At risk';
+  const reason = t.riskReason?.trim();
+  return reason ? `At risk · ${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : 'At risk';
 }
 
 /** "2 Oct 2026, 5:00 PM", without a time when the task has none. */

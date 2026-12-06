@@ -318,6 +318,41 @@ export function RecordScreen({ route, navigation }: RootScreenProps<'Record'>) {
       {!decision && r.closed ? <ClosedNote closed={r.closed} /> : null}
       {!decision && e.status === 'rejected' && e.rejected_remark ? <RejectedNote by={e.rejected_by_name} remark={e.rejected_remark} /> : null}
 
+      {r.outlet ? (
+        <Card style={styles.card}>
+          <ListRow
+            onPress={r.outlet.removed ? undefined : () => navigation.navigate('Outlet', { id: r.outlet!.id, name: r.outlet!.name })}
+            divider={false}
+            chevron={!r.outlet.removed}
+            accessibilityLabel={`About ${r.outlet.name}${r.outlet.removed ? ', a removed outlet' : ''}`}
+          >
+            <Icon name="outlets" size={22} color={r.outlet.removed ? colors.muted : colors.ink2} />
+            <View style={styles.flex}>
+              <Text variant="rowTitle" color={r.outlet.removed ? 'muted' : 'ink'}>
+                {r.outlet.name}
+              </Text>
+              <Text variant="caption" color="ink2">
+                {r.outlet.removed ? 'This outlet was removed' : 'The outlet it’s about'}
+              </Text>
+            </View>
+          </ListRow>
+        </Card>
+      ) : r.asks_outlet ? (
+        <Card style={styles.card}>
+          <View style={styles.noOutlet}>
+            <Icon name="outlets" size={22} color={colors.muted} />
+            <View style={styles.flex}>
+              <Text variant="rowTitle" color="ink2">
+                No outlet
+              </Text>
+              <Text variant="caption" color="ink2">
+                This form asks which outlet it’s about. You can set it on the Ronda website.
+              </Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
+
       {r.parent ? (
         <Card style={styles.card}>
           <ListRow onPress={() => navigation.push('Record', { id: r.parent!.id, title: r.parent!.title })} divider={false} chevron>
@@ -671,7 +706,7 @@ function Answers({ entry, form, names, expanded }: { entry: Entry; form: Pick<Fo
               <View style={styles.flex}>
                 <Text variant="rowTitle">{s.title}</Text>
                 {summary ? (
-                  <Text variant="caption" color="ink2" numberOfLines={1}>
+                  <Text variant="caption" color="ink2" numberOfLines={2}>
                     {summary}
                   </Text>
                 ) : null}
@@ -720,6 +755,7 @@ const styles = StyleSheet.create({
   noteTick: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   noteBlock: { marginTop: 18, marginHorizontal: space.gutter, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.tile, gap: 4 },
   card: { marginTop: 16, marginHorizontal: space.gutter, borderRadius: radius.card },
+  noOutlet: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 14, paddingHorizontal: 18 },
   cardFlat: { marginHorizontal: space.gutter, borderRadius: radius.card },
   trailTitle: { marginBottom: 14 },
   trailRow: { flexDirection: 'row', gap: 14 },

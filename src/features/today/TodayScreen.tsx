@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 import { errorMessage } from '../../api/client';
 import { fetchHome, homeKey, type DayAtAGlance, type DayTask, type FormStep } from '../../api/home';
+import { fetchOutlet, outletKeys } from '../../api/outlets';
 import { useAuth } from '../../auth/AuthProvider';
 import { Avatar } from '../../components/Avatar';
 import { Card, ListRow } from '../../components/Card';
@@ -18,6 +19,7 @@ import { Text } from '../../components/Text';
 import { firstName, formatLongDay, formatTime, greeting, keepTogether, plural } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { dueNote, toneFor } from '../../lib/taskCopy';
+import { openDirections } from '../../lib/location';
 import { useNow } from '../../lib/useNow';
 import { failedToLoad } from '../../lib/query';
 import { riseIn } from '../../motion/curves';
@@ -29,6 +31,7 @@ import type { ToneName } from '../../theme/tokens';
 import { useUndo } from '../../undo/UndoProvider';
 import { doneKey } from '../tasks/useTaskActions';
 import { useUnreadAlerts } from '../alerts/useUnreadAlerts';
+import { roundLine, TodaysRound } from './TodaysRound';
 
 type FilterKey = 'overdue' | 'risk' | 'today' | 'forms';
 
@@ -109,12 +112,15 @@ function summary(overdue: number, atRisk: number, dueToday: number, forms: numbe
   if (atRisk) return `${plural(atRisk, 'task')} ${verb(atRisk)} at risk.`;
   if (dueToday) return `You have ${plural(dueToday, 'task')} due today.`;
   if (forms) return `${plural(forms, 'form')} ${verb(forms)} waiting on you.`;
-  return 'Nothing needs you right now. Enjoy your round.';
+  return NOTHING;
 }
+
+const NOTHING = 'Nothing needs you right now. Enjoy your round.';
 
 export function TodayScreen({ navigation }: RepTabScreenProps<'Today'>) {
   const colors = useColors();
-  const { user } = useAuth();
+  const { user, abilities } = useAuth();
+  const queryClient = useQueryClient();
   const reduced = useReducedMotion();
   const { fontScale } = useWindowDimensions();
   const { pending } = useUndo();
@@ -141,6 +147,22 @@ export function TodayScreen({ navigation }: RepTabScreenProps<'Today'>) {
   const openNeed = (n: NeedItem) => {
     if (n.kind === 'task') navigation.navigate('Task', { id: n.id, title: n.title });
     else navigation.navigate('Record', { id: n.id, title: n.where || n.title });
+  };
+
+  // The round leads a rep's day, as on the web; the task counts follow it.
+  const round = home.data?.round ?? null;
+  const tasksLine = summary(counts.overdue, counts.risk, counts.today, counts.forms);
+  const lede = round ? (tasksLine === NOTHING ? roundLine(round) : `${roundLine(round)} ${tasksLine}`) : tasksLine;
+
+  // The round has no map pin; the outlet does. Fetched only when asked for (and kept for opening the outlet).
+  const directionsTo = async (id: number, name: string) => {
+    try {
+      const o = await queryClient.fetchQuery({ queryKey: outletKeys.detail(id), queryFn: () => fetchOutlet(id) });
+      openDirections({ location: o.location, address: o.address, name });
+    } catch (e) {
+      haptic.error();
+      Alert.alert('We could not open directions', errorMessage(e));
+    }
   };
 
   const header = (
@@ -175,11 +197,23 @@ export function TodayScreen({ navigation }: RepTabScreenProps<'Today'>) {
       ) : (
         <>
           <Text variant="callout" color="body" style={styles.summary}>
-            {summary(counts.overdue, counts.risk, counts.today, counts.forms)}
+            {lede}
           </Text>
 
+          {round ? (
+            <TodaysRound
+              round={round}
+              large={large}
+              canOrder={!!abilities.record_order}
+              onOpen={(id, name) => navigation.navigate('Outlet', { id, name })}
+              onOrder={(id) => navigation.navigate('RecordOrder', { outletId: id })}
+              onDirections={directionsTo}
+              onLogVisit={() => navigation.navigate('LogVisit', {})}
+            />
+          ) : null}
+
           <View
-            style={[styles.tiles, large && styles.tilesStacked]}
+            style={[styles.tiles, round && styles.tilesAfterRound, large && styles.tilesStacked]}
             accessibilityRole="radiogroup"
             accessibilityLabel="Show in Needs you"
           >
@@ -254,7 +288,13 @@ export function TodayScreen({ navigation }: RepTabScreenProps<'Today'>) {
             </View>
           </LayoutAnimationConfig>
 
-          <AlsoToday today={today!} large={large} onOpenTask={(id, title) => navigation.navigate('Task', { id, title })} onOpenOutlet={(id, name) => navigation.navigate('Outlet', { id, name })} />
+          <AlsoToday
+            today={today!}
+            large={large}
+            showVisits={!round}
+            onOpenTask={(id, title) => navigation.navigate('Task', { id, title })}
+            onOpenOutlet={(id, name) => navigation.navigate('Outlet', { id, name })}
+          />
 
         </>
       )}
@@ -290,17 +330,20 @@ function NeedRow({ item, large, last, onPress }: { item: NeedItem; large: boolea
 function AlsoToday({
   today,
   large,
+  showVisits,
   onOpenTask,
   onOpenOutlet,
 }: {
   today: DayAtAGlance;
   /** Very large text: the time goes above the name instead of in a column beside it. */
   large: boolean;
+  /** Follow-ups planned for today. Off when the round lists them. */
+  showVisits: boolean;
   onOpenTask: (id: number, title: string) => void;
   onOpenOutlet: (id: number, name: string) => void;
 }) {
   const appointments = today.appointments;
-  const visits = today.visits_planned;
+  const visits = showVisits ? today.visits_planned : [];
   if (appointments.length === 0 && visits.length === 0) return null;
   const total = appointments.length + visits.length;
   return (
@@ -376,6 +419,7 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', gap: 10 },
   summary: { marginTop: 10, marginHorizontal: 20 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20, marginHorizontal: space.gutter },
+  tilesAfterRound: { marginTop: 32 },
   tilesStacked: { flexDirection: 'column' },
   tile: { flexBasis: '40%', flexGrow: 1, minHeight: 92, borderRadius: radius.tile, paddingVertical: 14, paddingHorizontal: 16, justifyContent: 'space-between', gap: 8 },
   tileRow: { minHeight: 72, borderRadius: radius.tile, paddingVertical: 14, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

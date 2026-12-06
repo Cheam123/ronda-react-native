@@ -21,6 +21,15 @@ export interface FormListItem {
   number_of_elements: number;
   /** The category the form is filed under; null files it last. */
   group: GroupRef | null;
+  /** "Records are about an outlet": ask which outlet and send it as lead_id. Missing from an older server. */
+  asks_outlet?: boolean;
+}
+
+/** The outlet a record is about. A removed outlet keeps its name, with no page to open. */
+export interface OutletRef {
+  id: number;
+  name: string;
+  removed: boolean;
 }
 
 export type StepType = 'approval' | 'fill' | 'cc';
@@ -41,6 +50,8 @@ export interface FormDefinition {
   /** Fields a later fill step owns: the person starting the form never sees them. */
   deferred_element_ids: string[];
   can_submit?: boolean;
+  /** Ask which outlet first (see FormListItem). */
+  asks_outlet?: boolean;
 }
 
 /** A form step waiting on the caller (forms/tasks). */
@@ -84,6 +95,8 @@ export interface RecordRow {
   opened_at: string | null;
   updated_at: string | null;
   parent: CaseRef | null;
+  /** The outlet it is about; null when none. Missing from an older server. */
+  outlet?: OutletRef | null;
 }
 
 export interface RecordDetail {
@@ -102,6 +115,9 @@ export interface RecordDetail {
   /** Names of who the open step waits on; only once the server sends it (proposed). */
   waiting_on?: string[];
   parent: CaseRef | null;
+  outlet?: OutletRef | null;
+  /** The form asks for an outlet: with no outlet, it was sent without one (an older app) and can be set on the web. */
+  asks_outlet?: boolean;
   children: (CaseRef & { submitted_by: string | null; submitted_at: string | null; current_stage: string | null })[];
 }
 
@@ -187,6 +203,8 @@ export const formKeys = {
   form: (id: number) => ['forms', 'form', id] as const,
   turns: ['forms', 'turns'] as const,
   records: ['forms', 'records'] as const,
+  /** One outlet's records (its Forms screen). Under records, so sending a form refreshes both. */
+  outletRecords: (leadId: number) => ['forms', 'records', 'outlet', leadId] as const,
   record: (id: number) => ['forms', 'record', id] as const,
   entry: (id: number) => ['forms', 'entry', id] as const,
   parents: (formId: number, search: string) => ['forms', 'parents', formId, search] as const,
@@ -215,6 +233,12 @@ export async function fetchFormTurns(): Promise<FormTurn[]> {
 
 export async function fetchRecords(): Promise<RecordRow[]> {
   const body = await api.get<{ records: RecordRow[] }>('forms/records');
+  return body.records ?? [];
+}
+
+/** The records about one outlet that I can see, newest first. */
+export async function fetchOutletRecords(leadId: number): Promise<RecordRow[]> {
+  const body = await api.get<{ records: RecordRow[] }>('forms/records', { lead_id: leadId });
   return body.records ?? [];
 }
 
@@ -261,10 +285,12 @@ export interface SentEntry {
   record_id: number;
 }
 
-export async function submitForm(formId: number, payload: AnswerPayload & { recordTitle?: string; parentId?: number | null }): Promise<SentEntry> {
+export async function submitForm(formId: number, payload: AnswerPayload & { recordTitle?: string; parentId?: number | null; leadId?: number | null }): Promise<SentEntry> {
   const { multipart, body } = answerBody(payload, {
     record_title: payload.recordTitle?.trim() || undefined,
     parent_submission_id: payload.parentId ?? undefined,
+    // The outlet, for a form that asks for one; the server checks it is one of the caller's.
+    lead_id: payload.leadId ?? undefined,
   });
   return api.post<SentEntry>(`forms/${formId}/submit`, body, multipart ? 120 : 30);
 }

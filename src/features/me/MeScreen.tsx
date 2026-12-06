@@ -44,7 +44,7 @@ export function MeScreen({ navigation }: RootScreenProps<'Me'>) {
   const st = stats.data;
   const tiles = [
     { label: 'Visits', value: st ? String(st.month.visits) : '–' },
-    ...(abilities.record_order || (st?.month.orders ?? 0) > 0 ? [{ label: 'Orders', value: st ? String(st.month.orders) : '–', hint: st && st.month.orders ? formatMoney(st.month.orders_value) : null }] : []),
+    ...(abilities.record_order || (st?.month.orders ?? 0) > 0 ? [{ label: 'Orders', value: st ? String(st.month.orders) : '–' }] : []),
     { label: 'Forms', value: st ? String(st.month.forms) : '–' },
   ];
 
@@ -96,17 +96,15 @@ export function MeScreen({ navigation }: RootScreenProps<'Me'>) {
                 {t.label}
               </Text>
               <Text variant="number">{t.value}</Text>
-              {'hint' in t && t.hint ? (
-                <Text variant="footnote" color="ink2" numberOfLines={1} adjustsFontSizeToFit>
-                  {t.hint}
-                </Text>
-              ) : null}
             </View>
           </Card>
         ))}
       </View>
+      {/* The orders' value reads here in full: squeezed into a third of the row, a big total shrank to fit. */}
       <Text variant="footnote" color="ink2" align="center" style={styles.month}>
         This month, {st?.month_label ?? ''}
+        {/* Its own line, so no "·" is left hanging where the line breaks. */}
+        {st && st.month.orders ? `\nOrders worth ${formatMoney(st.month.orders_value)}` : ''}
       </Text>
 
       <Text variant="label" color="ink2" style={styles.groupLabel} accessibilityRole="header">

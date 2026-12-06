@@ -84,9 +84,11 @@ export function OrderCard({ order, mine, subtitle }: { order: Order; mine: boole
         style={styles.cardBody}
       >
         <View style={styles.cardTop}>
-          <Text variant="mono" color="body">
+          <Text variant="mono" color="body" style={styles.flex}>
             {order.order_no ?? `#${order.id}`}
           </Text>
+          {/* Up here, not between the products and the amount, where it squeezed the name under the count. */}
+          {cancelled ? <Tag text="Cancelled" ink={colors.status.rejected.ink} bg={colors.status.rejected.bg} /> : null}
           <Text variant="caption" color="ink2">
             {formatDate(order.order_date)}
           </Text>
@@ -98,7 +100,6 @@ export function OrderCard({ order, mine, subtitle }: { order: Order; mine: boole
               {subtitle ?? (mine ? 'You' : order.created_by ?? 'Someone')}
             </Text>
           </View>
-          {cancelled ? <Tag text="Cancelled" ink={colors.status.rejected.ink} bg={colors.status.rejected.bg} /> : null}
           <Text variant="section" style={[styles.amount, cancelled && styles.struck]}>
             {formatMoney(order.total_amount)}
           </Text>
@@ -140,7 +141,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.card },
 
   cardBody: { paddingVertical: 16, paddingHorizontal: 18 },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   amount: { fontSize: 20, lineHeight: 26 },
   struck: { textDecorationLine: 'line-through' },

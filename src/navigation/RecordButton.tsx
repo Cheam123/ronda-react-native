@@ -12,7 +12,7 @@ import { EASE_IN, EASE_OUT } from '../motion/curves';
 import { Moving } from '../motion/Moving';
 import { useReducedMotion } from '../motion/useReducedMotion';
 import { useColors } from '../theme/ThemeProvider';
-import { radius } from '../theme/tokens';
+import { radius, space } from '../theme/tokens';
 
 interface RecordAction {
   key: 'visit' | 'order' | 'form' | 'outlet';
@@ -99,7 +99,7 @@ function RecordMenu({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const { fontScale, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const bottom = Math.max(insets.bottom + 4, 20);
   const isDark = colors.scheme === 'dark';
   // 0 closed, 1 open. The menu stays mounted until it has animated out: a
@@ -119,10 +119,8 @@ function RecordMenu({
     }
   }, [open, mounted, reduced, shown]);
 
-  // At very large text the tiles stack into one column.
-  const columns = fontScale > 1.35 ? 1 : 2;
   // Redraw the moving parts only for a new look; the value carries on.
-  const look = `${colors.scheme}-${columns}`;
+  const look = colors.scheme;
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
@@ -148,21 +146,17 @@ function RecordMenu({
         <Text variant="section" accessibilityRole="header" style={styles.title}>
           Record
         </Text>
-        <ScrollView bounces={false} contentContainerStyle={[styles.grid, columns === 1 && styles.gridSingle]}>
-          {ACTIONS.map((a) => (
-            <View key={a.key} style={columns === 1 ? styles.tileFull : styles.tileHalf}>
-              <PressableScale
-                onPress={() => onPick(a.key)}
-                accessibilityLabel={`${a.title}. ${a.sub}`}
-                style={[styles.tile, columns === 2 && styles.tileFill, { backgroundColor: isDark ? colors.raised : colors.ground, borderColor: colors.cardRing, borderWidth: isDark ? 1 : 0 }]}
-              >
-                <View style={[styles.tileIcon, { backgroundColor: colors.panel }]}>
+        {/* One action a row, so every title and line under it fits on one line (the roomier Record menu board, option A). */}
+        <ScrollView bounces={false}>
+          {ACTIONS.map((a, i) => (
+            <View key={a.key}>
+              {i > 0 ? <View style={[styles.divider, { backgroundColor: colors.dividerRaised }]} /> : null}
+              <PressableScale onPress={() => onPick(a.key)} accessibilityLabel={`${a.title}. ${a.sub}`} scaleTo={0.98} style={styles.row}>
+                <View style={[styles.rowIcon, { backgroundColor: colors.dividerRaised }]}>
                   <Icon name={a.icon} size={22} color={colors.ink} />
                 </View>
-                <View>
-                  <Text variant="bodyStrong" style={styles.tileTitle}>
-                    {a.title}
-                  </Text>
+                <View style={styles.rowText}>
+                  <Text variant="rowTitle">{a.title}</Text>
                   <Text variant="caption" color="ink2">
                     {a.sub}
                   </Text>
@@ -203,12 +197,12 @@ const styles = StyleSheet.create({
   },
   sheet: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    borderRadius: 30,
-    paddingTop: 20,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+    left: space.gutter,
+    right: space.gutter,
+    borderRadius: 28,
+    paddingTop: 22,
+    paddingHorizontal: 8,
+    paddingBottom: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 24 },
     shadowRadius: 60,
@@ -216,17 +210,12 @@ const styles = StyleSheet.create({
     // It grows out of the Record button, at the bottom right.
     transformOrigin: 'right bottom',
   },
-  title: { marginHorizontal: 4, marginBottom: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  gridSingle: { flexDirection: 'column' },
-  // Two per row: a basis under half leaves room for the gap; grow fills it.
-  tileHalf: { flexBasis: '40%', flexGrow: 1 },
-  tileFull: { width: '100%' },
-  tile: { gap: 10, padding: 14, borderRadius: radius.card, minHeight: 126 },
-  // Both tiles in a row as tall as the taller one (a title that wraps).
-  tileFill: { flex: 1 },
-  tileIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  tileTitle: { fontSize: 16, lineHeight: 21 },
+  title: { marginHorizontal: 12, marginBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, padding: 12, borderRadius: 16 },
+  rowIcon: { width: 44, height: 44, borderRadius: radius.tile, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, minWidth: 0 },
+  // Starts under the words, not the icon: 12 padding + 44 icon + 14 gap.
+  divider: { height: 1, marginLeft: 70, marginRight: 12 },
   closeRow: { position: 'absolute', right: 16 },
   close: {
     alignItems: 'center',

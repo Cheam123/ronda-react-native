@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { errorMessage } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import { fetchTask, fetchTasks, taskKeys } from '../../api/tasks';
 import { fetchTaskVisits } from '../../api/visits';
 import { Avatar } from '../../components/Avatar';
@@ -39,6 +40,7 @@ type Decision = 'verified' | 'back' | null;
 export function CheckTaskScreen({ route, navigation }: RootScreenProps<'CheckTask'>) {
   const { id } = route.params;
   const colors = useColors();
+  const { user } = useAuth();
   const reduced = useReducedMotion();
   const { setBottomOffset } = useUndo();
   const actions = useTaskActions();
@@ -194,7 +196,10 @@ export function CheckTaskScreen({ route, navigation }: RootScreenProps<'CheckTas
       </Card>
 
       <View style={styles.block}>
-        <ProgressSteps index={({ 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 } as Record<number, number>)[shownStatus] ?? 1} />
+        <ProgressSteps
+          index={({ 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 } as Record<number, number>)[shownStatus] ?? 1}
+          checker={(t.checker_id != null && t.checker_id === user?.id) || (canCheck && t.can_verify_task) ? 'you' : firstName(t.checker)}
+        />
       </View>
 
       <Card style={styles.block}>

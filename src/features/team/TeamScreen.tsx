@@ -225,7 +225,7 @@ function PersonRow({ person: p, last, onPress }: { person: TeamPerson; last: boo
         {top ? (
           <View style={styles.urgent}>
             <PulseDot color={top.level === 'overdue' ? colors.tones.critical.dot : colors.tones.serious.dot} pulse={top.level === 'overdue'} />
-            <Text variant="caption" color="body" numberOfLines={1} style={styles.flex}>
+            <Text variant="caption" color="body" numberOfLines={2} style={styles.flex}>
               {top.title}
               {top.lead ? `, ${top.lead}` : ''}
             </Text>

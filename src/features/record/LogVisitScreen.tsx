@@ -230,8 +230,9 @@ export function LogVisitScreen({ route, navigation }: RootScreenProps<'LogVisit'
           <Text variant="label" color="ink2" style={styles.sectionLabel} accessibilityRole="header">
             Sales
           </Text>
-          <Card padded style={[styles.formCard, styles.salesRow]}>
-            <View style={styles.flex} {...scroll.anchor('sales')}>
+          {/* One field a row, so "Sales amount" and its error never squeeze into half the card. */}
+          <Card padded style={styles.formCard}>
+            <View {...scroll.anchor('sales')}>
               <TextField
                 label="Sales amount"
                 value={sales}
@@ -246,9 +247,7 @@ export function LogVisitScreen({ route, navigation }: RootScreenProps<'LogVisit'
                 }
               />
             </View>
-            <View style={styles.flex}>
-              <TextField label="Invoice no." value={invoice} onChangeText={setInvoice} autoCapitalize="characters" mono placeholder="INV-0000" />
-            </View>
+            <TextField label="Invoice no." value={invoice} onChangeText={setInvoice} autoCapitalize="characters" mono placeholder="INV-0000" />
           </Card>
           <Text variant="footnote" color="ink2" style={styles.salesHint}>
             These go on the task when you mark it as done.
@@ -292,7 +291,6 @@ const styles = StyleSheet.create({
   sectionLabel: { marginTop: 22, marginBottom: 8, marginHorizontal: 20 },
   formCard: { marginHorizontal: space.gutter, borderRadius: radius.card, gap: 16 },
   formCardFlat: { marginHorizontal: space.gutter, borderRadius: radius.card },
-  salesRow: { flexDirection: 'row', gap: 12 },
   rm: { marginRight: 6 },
   salesHint: { marginHorizontal: 20, marginTop: 6 },
   photos: { marginHorizontal: space.gutter },

@@ -58,8 +58,9 @@ export type RootStackParamList = {
   OutletTasks: { id: number; name?: string };
   OutletDetails: { id: number; name?: string };
   OutletDocuments: { id: number; name?: string };
-  ScanMenu: { id: number; name?: string };
-  DrinkIdeas: { id: number; name?: string };
+  /** The records about one outlet, and Fill a form. */
+  OutletForms: { id: number; name?: string };
+  ProductSuggestions: { id: number; name?: string };
   OutletForm: { id?: number };
   OutletMap: undefined;
   VisitBrief: { id: number; name?: string };
@@ -68,8 +69,8 @@ export type RootStackParamList = {
 
   // Recording
   LogVisit: { outletId?: number; taskId?: number };
-  /** `suggested`: products a suggestion asked for, pre-filled at these quantities. */
-  RecordOrder: { outletId?: number; suggested?: { productId: number; quantity: number }[]; fromVisit?: boolean };
+  /** `suggested`: products a suggestion asked for, pre-filled at these quantities; `suggestionId`, the product suggestion each came from. */
+  RecordOrder: { outletId?: number; suggested?: { productId: number; quantity: number | null; suggestionId?: number }[]; fromVisit?: boolean };
   OrderSent: { outletId: number; outletName: string; orderNo: string | null; orderedAt: string; total: number; lines: number };
   VisitReport: { id: number; ids?: number[] };
 
@@ -85,6 +86,8 @@ export type RootStackParamList = {
     entryId?: number;
     /** A follow-up on an earlier record. */
     parent?: { id: number; reference: string; title: string };
+    /** Started from an outlet: a form that asks which outlet arrives with this one chosen. */
+    outlet?: { id: number; name: string };
   };
   FormSent: { recordId: number | null; title: string; formName: string; formId: number; kind: 'sent' | 'changed' | 'stage'; next?: string | null };
   Records: undefined;

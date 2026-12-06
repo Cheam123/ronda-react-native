@@ -4,11 +4,11 @@ import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 
 /**
- * - translateX, width: points; rotate: degrees.
+ * - translateX, width, height: points; rotate: degrees.
  * - fade: 0 to 1, opacity (a backdrop).
  * - reveal: 0 to 1, a panel rising into place (fades, rises 16 pt, grows 3%).
  */
-type Kind = 'translateX' | 'width' | 'rotate' | 'fade' | 'reveal';
+type Kind = 'translateX' | 'width' | 'height' | 'rotate' | 'fade' | 'reveal';
 
 interface MovingProps {
   /** Where it is: points to move or grow by, degrees to turn, or 0 to 1 shown. */
@@ -44,6 +44,7 @@ const MovingView = memo(
     const animated = useAnimatedStyle(() => {
       const v = value.value;
       if (kind === 'width') return { width: v };
+      if (kind === 'height') return { height: v };
       if (kind === 'rotate') return { transform: [{ rotate: `${v}deg` }] };
       if (kind === 'fade') return { opacity: v };
       if (kind === 'reveal') return { opacity: Math.min(1, v * 1.6), transform: [{ translateY: (1 - v) * 16 }, { scale: 0.97 + v * 0.03 }] };

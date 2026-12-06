@@ -13,6 +13,14 @@ export interface VisitBrief {
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
+  /** On Ronda's replies: the server's signature, sent back unchanged with the chat. */
+  signature?: string;
+}
+
+/** One answer from Ask Ronda, with the signature to send back next turn. */
+export interface RondaReply {
+  reply: string;
+  signature: string;
 }
 
 export const assistantKeys = {
@@ -32,9 +40,9 @@ export async function writeBrief(leadId: number): Promise<VisitBrief> {
   return body.data.brief;
 }
 
-export async function askRonda(leadId: number, messages: ChatTurn[]): Promise<string> {
-  const body = await api.post<{ data: { reply: string } }>(`leads/${leadId}/assistant/chat`, { messages }, SLOW);
-  return body.data.reply;
+export async function askRonda(leadId: number, messages: ChatTurn[]): Promise<RondaReply> {
+  const body = await api.post<{ data: RondaReply }>(`leads/${leadId}/assistant/chat`, { messages }, SLOW);
+  return body.data;
 }
 
 export async function draftFollowUp(

@@ -15,6 +15,7 @@ import { isMyTurn, recordLook, recordNote } from '../../lib/formCopy';
 import { failedToLoad } from '../../lib/query';
 import type { RootScreenProps } from '../../navigation/types';
 import { useColors } from '../../theme/ThemeProvider';
+import { fonts } from '../../theme/type';
 
 type Show = 'all' | 'open' | 'approved' | 'rejected' | 'closed';
 
@@ -84,27 +85,38 @@ export function RecordsScreen({ navigation }: RootScreenProps<'Records'>) {
   );
 }
 
-function RecordRowItem({ row, last, onPress }: { row: RecordRow; last: boolean; onPress: () => void }) {
+/** A record in a list. The outlet it is about leads the second line, unless the list is that outlet's own. */
+export function RecordRowItem({ row, last, onPress, showOutlet = true }: { row: RecordRow; last: boolean; onPress: () => void; showOutlet?: boolean }) {
   const colors = useColors();
   const { user } = useAuth();
   const look = recordLook(row.status, colors, isMyTurn(row, user?.name));
   const note = recordNote(row, user?.name);
+  const outlet = showOutlet && row.outlet ? row.outlet.name : null;
   const sub = `${row.form_name ?? 'Form'} · ${relativeDay(row.opened_at)}`;
   return (
-    <ListRow onPress={onPress} divider={!last} chevron style={styles.row} accessibilityLabel={`${row.title}. ${sub}. ${look.label}. ${note}`}>
+    <ListRow onPress={onPress} divider={!last} chevron style={styles.row} accessibilityLabel={`${row.title}. ${outlet ? `${outlet}, ` : ''}${sub}. ${look.label}. ${note}`}>
       <View style={styles.flex}>
         <Text variant="rowTitle">{row.title}</Text>
         <Text variant="subhead" color="ink2">
+          {outlet ? (
+            <>
+              <Text variant="subhead" color="body" style={styles.strong}>
+                {outlet}
+              </Text>
+              {' · '}
+            </>
+          ) : null}
           {sub}
         </Text>
         <View style={styles.status}>
           <Tag text={look.label} ink={look.ink} bg={look.bg} dot={look.dot} />
-          <Text variant="caption" color="ink2" style={styles.flex} numberOfLines={1}>
+          {/* Read in full: beside the tag while it fits, on the next line when it is long. */}
+          <Text variant="caption" color="ink2">
             {note}
           </Text>
         </View>
         {row.parent ? (
-          <Text variant="footnote" color="ink2" style={styles.parent} numberOfLines={1}>
+          <Text variant="footnote" color="ink2" style={styles.parent}>
             Follows up on {row.parent.title}
           </Text>
         ) : null}
@@ -115,12 +127,13 @@ function RecordRowItem({ row, last, onPress }: { row: RecordRow; last: boolean; 
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  strong: { fontFamily: fonts.semibold },
   title: { marginTop: 8, marginHorizontal: 20 },
   chips: { marginTop: 11 },
   hidden: { display: 'none' },
   block: { marginTop: 20 },
   firstSlice: { marginTop: 15 },
   row: { paddingVertical: 16, paddingHorizontal: 18 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4, marginTop: 8 },
   parent: { marginTop: 6 },
 });

@@ -4,7 +4,8 @@ import { Alert, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { assistantKeys, briefSections, fetchBrief, writeBrief } from '../../api/assistant';
 import { errorMessage } from '../../api/client';
-import { fetchDrinkIdeas, menuKeys } from '../../api/menu';
+import { fetchOutletRecords, formKeys } from '../../api/forms';
+import { fetchProductSuggestions, suggestionKeys } from '../../api/suggestions';
 import {
   fetchOutlet,
   fetchOutletMedia,
@@ -51,7 +52,8 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
   const tasks = useQuery({ queryKey: taskKeys.list({ status: 0, lead_id: id }), queryFn: () => fetchTasks({ status: 0, lead_id: id }) });
   const media = useQuery({ queryKey: outletKeys.media(id), queryFn: () => fetchOutletMedia(id) });
   const brief = useQuery({ queryKey: assistantKeys.brief(id), queryFn: () => fetchBrief(id) });
-  const ideas = useQuery({ queryKey: menuKeys.ideas(id), queryFn: () => fetchDrinkIdeas(id) });
+  const suggestions = useQuery({ queryKey: suggestionKeys.list(id), queryFn: () => fetchProductSuggestions(id) });
+  const records = useQuery({ queryKey: formKeys.outletRecords(id), queryFn: () => fetchOutletRecords(id) });
 
   const write = useMutation({
     mutationFn: () => writeBrief(id),
@@ -92,6 +94,8 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
   const lastVisit = visitList[0];
   const orderList = (orders.data ?? []).filter((x) => x.status !== 'cancelled');
   const lastOrder = orderList[0];
+  const recordList = records.data ?? [];
+  const waiting = recordList.filter((r) => r.status === 'pending').length;
   const taskList = tasks.data?.tasks ?? [];
   const overdueTasks = taskList.filter((t) => t.risk === 'overdue').length;
   const details = [o.business_category, o.size_band_label?.toLowerCase(), o.seats ? `${o.seats} seats` : null, o.segment_label?.toLowerCase()].filter(Boolean).join(' · ');
@@ -109,7 +113,7 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
           <MoreDots color={colors.body} />
         </IconButton>
       }
-      onRefresh={() => Promise.all([outlet.refetch(), visits.refetch(), orders.refetch(), tasks.refetch(), brief.refetch(), ideas.refetch()])}
+      onRefresh={() => Promise.all([outlet.refetch(), visits.refetch(), orders.refetch(), tasks.refetch(), brief.refetch(), suggestions.refetch(), records.refetch()])}
       bottomBar={
         <>
           {abilities.record_order ? (
@@ -195,16 +199,9 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
         <SectionRow
           icon="trend"
           tone="suggest"
-          title="Drink ideas"
-          sub={ideas.isPending ? ' ' : ideas.data?.ideas.length ? `${plural(ideas.data.ideas.length, 'idea')} to pitch` : 'No ideas yet'}
-          onPress={() => navigation.navigate('DrinkIdeas', { id, name })}
-        />
-        <SectionRow
-          icon="camera"
-          tone="suggest"
-          title="Scan menu"
-          sub="Photograph the drinks menu to sharpen the ideas"
-          onPress={() => navigation.navigate('ScanMenu', { id, name })}
+          title="Product suggestions"
+          sub={suggestions.isPending ? ' ' : suggestions.data?.suggestions.length ? `${plural(suggestions.data.suggestions.length, 'product')} to pitch` : 'No suggestions yet'}
+          onPress={() => navigation.navigate('ProductSuggestions', { id, name })}
         />
         <SectionRow
           icon="visits"
@@ -231,6 +228,13 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
           sub={taskList.length ? `${taskList.length} open` : 'No open tasks'}
           alert={overdueTasks ? `${overdueTasks} overdue` : undefined}
           onPress={() => navigation.navigate('OutletTasks', { id, name })}
+        />
+        <SectionRow
+          icon="forms"
+          tone="neutral"
+          title="Forms"
+          sub={records.isPending ? ' ' : recordList.length ? `${plural(recordList.length, 'record')}${waiting ? ` · ${waiting} waiting` : ''}` : 'No records yet'}
+          onPress={() => navigation.navigate('OutletForms', { id, name })}
           last
         />
       </Card>

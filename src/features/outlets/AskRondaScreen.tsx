@@ -25,12 +25,17 @@ import { fonts } from '../../theme/type';
 
 type Entry =
   | { kind: 'user'; text: string }
-  | { kind: 'answer'; text: string }
+  /** `signature` is the server's, sent back with the chat so it knows the answer is Ronda's own. */
+  | { kind: 'answer'; text: string; signature: string }
   | { kind: 'draft'; topic: Topic };
 
 type Topic = 'last_visit' | 'last_order';
 
 const STARTERS = ['What should I raise today?', 'What did they order last month?', 'Any open problems here?'];
+/** The server takes 20 messages at most: the newest 9 questions with their answers, then the new question. */
+const PAIRS_SENT = 9;
+/** The server's limit on one question (OutletAssistantService::MAX_MESSAGE). */
+const MAX_QUESTION = 2000;
 const TOPICS: { key: Topic; label: string }[] = [
   { key: 'last_visit', label: 'After the visit' },
   { key: 'last_order', label: 'After the order' },
@@ -48,14 +53,23 @@ export function AskRondaScreen({ route, navigation }: RootScreenProps<'AskRonda'
   const scroll = useRef<Animated.ScrollView>(null);
   const outlet = useQuery({ queryKey: outletKeys.detail(id), queryFn: () => fetchOutlet(id) });
 
-  const history = (): ChatTurn[] =>
-    entries.flatMap<ChatTurn>((e) => (e.kind === 'user' ? [{ role: 'user', content: e.text }] : e.kind === 'answer' ? [{ role: 'assistant', content: e.text }] : []));
+  // The server wants the rep and Ronda in turn, so only questions Ronda answered go back, each with its answer.
+  // "Draft a follow-up message" is answered by a card, not by Ronda: sent as is, it put two of the rep's
+  // turns in a row and every later question failed with "This chat could not be read".
+  const history = (): ChatTurn[] => {
+    const pairs: ChatTurn[][] = [];
+    entries.forEach((e, i) => {
+      const next = entries[i + 1];
+      if (e.kind === 'user' && next?.kind === 'answer') pairs.push([{ role: 'user', content: e.text }, { role: 'assistant', content: next.text, signature: next.signature }]);
+    });
+    return pairs.slice(-PAIRS_SENT).flat();
+  };
 
   const ask = useMutation({
     mutationFn: (question: string) => askRonda(id, [...history(), { role: 'user', content: question }]),
-    onSuccess: (reply) => {
+    onSuccess: ({ reply, signature }) => {
       haptic.light();
-      setEntries((e) => [...e, { kind: 'answer', text: reply }]);
+      setEntries((e) => [...e, { kind: 'answer', text: reply, signature }]);
     },
     onError: (e, question) => {
       if (isApiError(e) && e.status === 503 && /not set up/i.test(e.message)) setUnavailable(e.message);
@@ -90,7 +104,7 @@ export function AskRondaScreen({ route, navigation }: RootScreenProps<'AskRonda'
           <Text variant="bodyStrong" accessibilityRole="header" style={styles.headTitle}>
             Ask Ronda
           </Text>
-          <Text variant="footnote" color="ink2" numberOfLines={1}>
+          <Text variant="footnote" color="ink2" numberOfLines={2}>
             About {name ?? 'this outlet'}
           </Text>
         </View>
@@ -177,6 +191,7 @@ export function AskRondaScreen({ route, navigation }: RootScreenProps<'AskRonda'
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
+                maxLength={MAX_QUESTION}
                 placeholder="Ask about this outlet"
                 placeholderTextColor={colors.muted}
                 selectionColor={colors.brand}

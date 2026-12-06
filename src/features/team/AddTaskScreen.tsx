@@ -20,7 +20,7 @@ import { SelectField } from '../../components/SelectField';
 import { Sheet, type SheetHandle } from '../../components/Sheet';
 import { Text } from '../../components/Text';
 import { TextField } from '../../components/TextField';
-import { firstName, formatDate, keepTogether, plural } from '../../lib/format';
+import { firstName, formatDate, formatDayMonth, keepTogether, parseDate, plural } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import type { RootScreenProps } from '../../navigation/types';
 import { useConfirmLeave } from '../../navigation/useConfirmLeave';
@@ -39,6 +39,23 @@ function defaultDue(): Date {
   d.setDate(d.getDate() + 1);
   d.setHours(17, 0, 0, 0);
   return d;
+}
+
+/**
+ * A task made from a visit falls due at the visit's next follow-up, 5:00 PM,
+ * or two days from now when there is none or it has passed: the web's rule,
+ * so the task is never overdue the moment it is made.
+ */
+function followUpDue(next: string | null): { at: Date; fromFollowUp: boolean } {
+  const d = parseDate(next);
+  if (d) {
+    d.setHours(17, 0, 0, 0);
+    if (d.getTime() > Date.now()) return { at: d, fromFollowUp: true };
+  }
+  const later = new Date();
+  later.setDate(later.getDate() + 2);
+  later.setHours(17, 0, 0, 0);
+  return { at: later, fromFollowUp: false };
 }
 
 /** Join a day and a time picked separately. */
@@ -70,8 +87,19 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
   const [title, setTitle] = useState<string | null>(null);
   const shownTitle = title ?? suggestedTitle;
   const [who, setWho] = useState<number | null>(params.assigneeId ?? null);
-  const [dueDay, setDueDay] = useState<Date>(defaultDue);
-  const [dueTime, setDueTime] = useState<Date>(defaultDue);
+  // Until a day or time is picked, the due follows the visit (once its report has loaded).
+  const fromVisit = params.reportId && r ? followUpDue(r.next_followup_date) : null;
+  const [pickedDay, setDueDay] = useState<Date | null>(null);
+  const [pickedTime, setDueTime] = useState<Date | null>(null);
+  const [tomorrow] = useState<Date>(defaultDue);
+  const dueDay = pickedDay ?? fromVisit?.at ?? tomorrow;
+  const dueTime = pickedTime ?? fromVisit?.at ?? tomorrow;
+  const dueNote =
+    fromVisit && !pickedDay && !pickedTime
+      ? fromVisit.fromFollowUp
+        ? `From the visit’s next follow-up, ${formatDayMonth(fromVisit.at)}.`
+        : 'Two days from now: the visit has no follow-up date ahead.'
+      : null;
   const [apptDay, setApptDay] = useState<Date | null>(null);
   const [apptTime, setApptTime] = useState<Date | null>(null);
   const [remark, setRemark] = useState('');
@@ -94,9 +122,11 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
   }, [everyone.data, load, user?.id, params.assigneeId]);
   const chosen = people.find((p) => p.id === who) ?? null;
 
-  // Three cards fill the width, as on the board; more than three scroll.
+  // Two and a half cards across: room for a name and the load under it, and
+  // the half card at the edge says the row scrolls. (Three across squeezed
+  // the names to one cut-off line.)
   const { width: screenWidth } = useWindowDimensions();
-  const cardWidth = Math.floor((screenWidth - space.gutter * 2 - 20) / 3);
+  const cardWidth = Math.floor((screenWidth - space.gutter - 20) / 2.5);
 
   const hint = (() => {
     if (!chosen && everyone.data && params.assigneeId && r && r.created_by_id === params.assigneeId) return `${r.created_by ?? 'This rep'}’s account is turned off, so they cannot take tasks. Choose someone else.`;
@@ -234,7 +264,7 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
                 ]}
               >
                 <Avatar name={p.name} size={52} />
-                <Text variant="captionStrong" numberOfLines={1}>
+                <Text variant="captionStrong" align="center">
                   {firstName(p.name)}
                 </Text>
                 {/* Their load, quietly, a count a line: the line under the cards says when it is a worry. */}
@@ -286,6 +316,10 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
         <Text variant="caption" color="danger" style={styles.hint} accessibilityLiveRegion="polite">
           {errors.due}
         </Text>
+      ) : dueNote ? (
+        <Text variant="caption" color="ink2" style={styles.hint}>
+          {dueNote}
+        </Text>
       ) : null}
 
       <Card padded style={styles.block}>
@@ -318,7 +352,7 @@ const styles = StyleSheet.create({
   outlet: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
   sectionTitle: { marginTop: 22, marginBottom: 10, marginHorizontal: 20 },
   people: { gap: 10, paddingHorizontal: space.gutter, paddingVertical: 2 },
-  person: { borderRadius: radius.tile, borderWidth: 1, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 6, alignItems: 'center', gap: 8 },
+  person: { borderRadius: radius.tile, borderWidth: 1, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 10, alignItems: 'center', gap: 8 },
   load: { fontSize: 12, lineHeight: 16, marginTop: -4 },
   pressed: { opacity: 0.8 },
   check: { position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },

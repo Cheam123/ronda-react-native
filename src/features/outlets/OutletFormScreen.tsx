@@ -2,24 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { errorMessage, isApiError, type LocalFile } from '../../api/client';
-import { fetchOutlet, fetchOutletOptions, outletKeys, saveOutlet, type GpsStamp, type OutletDetail } from '../../api/outlets';
+import { fetchOutlet, fetchOutletOptions, outletKeys, saveOutlet, type GpsStamp, type MapPlace, type OutletDetail } from '../../api/outlets';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { FormSkeleton } from '../../components/LoadingSkeletons';
-import { Icon } from '../../components/Icon';
 import { PhotoStrip } from '../../components/PhotoStrip';
-import { PressableScale } from '../../components/Pressable';
 import { DetailScreen, useFieldScroll } from '../../components/Screen';
 import { SelectField } from '../../components/SelectField';
 import { Text } from '../../components/Text';
 import { TextField } from '../../components/TextField';
-import { formatDate, formatTime } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
-import { stampLocation } from '../../lib/location';
 import type { RootScreenProps } from '../../navigation/types';
 import { useConfirmLeave } from '../../navigation/useConfirmLeave';
-import { useColors } from '../../theme/ThemeProvider';
 import { radius, space } from '../../theme/tokens';
+import { OutletLocationField } from './OutletLocationField';
 
 /** Add an outlet, or change one. The server calls it a lead. */
 /** Fields that can carry an error, top to bottom, so a failed save shows the first. */
@@ -44,7 +40,6 @@ export function OutletFormScreen({ route, navigation }: RootScreenProps<'OutletF
 }
 
 function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: OutletDetail | null; navigation: RootScreenProps<'OutletForm'>['navigation'] }) {
-  const colors = useColors();
   const queryClient = useQueryClient();
   const options = useQuery({ queryKey: outletKeys.options, queryFn: fetchOutletOptions, staleTime: 30 * 60_000 });
 
@@ -156,11 +151,29 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
     save.mutate();
   };
 
-  const doStamp = async () => {
-    const s = await stampLocation();
-    if (s) {
-      haptic.light();
-      setStamp(s);
+  /** The address found at the map pin: fills empty fields, and asks before replacing what is typed. */
+  const applyPlace = (place: MapPlace) => {
+    const pc = (place.postcode ?? '').replace(/\D/g, '').slice(0, 5);
+    const fill = (replace: boolean) => {
+      if (place.address && (replace || !address.trim())) setAddress(place.address.slice(0, 500));
+      if (pc && (replace || !postcode.trim())) setPostcode(pc);
+      if (place.state_id && (replace || !stateId)) {
+        setStateId(place.state_id);
+        setCityId(place.city_id ?? null);
+      } else if (place.city_id && stateId === place.state_id && (replace || !cityId)) {
+        setCityId(place.city_id);
+      }
+    };
+    const differs =
+      (!!place.address && !!address.trim() && address.trim() !== place.address) ||
+      (!!pc && !!postcode.trim() && postcode.trim() !== pc) ||
+      (!!place.state_id && !!stateId && stateId !== place.state_id);
+    fill(false);
+    if (differs) {
+      Alert.alert('Use the address at the pin?', place.address ?? '', [
+        { text: 'Keep what I typed', style: 'cancel' },
+        { text: 'Use it', onPress: () => fill(true) },
+      ]);
     }
   };
 
@@ -194,13 +207,10 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
           options={(opts?.business_category ?? []).map((o) => ({ value: Number(o.value), label: o.label }))}
           searchable
         />
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <SelectField label="Size" optional value={size} onChange={setSize} options={(opts?.size_bands ?? []).map((o) => ({ value: String(o.value), label: o.label }))} />
-          </View>
-          <View style={styles.flex} {...scroll.anchor('seats')}>
-            <TextField label="Seats" optional value={seats} onChangeText={(t) => setSeats(t.replace(/\D/g, ''))} keyboardType="number-pad" error={errors.seats} />
-          </View>
+        {/* One field a row: side by side, a size band like "Medium (30–60 seats)" wrapped and the labels crowded. */}
+        <SelectField label="Size" optional value={size} onChange={setSize} options={(opts?.size_bands ?? []).map((o) => ({ value: String(o.value), label: o.label }))} />
+        <View {...scroll.anchor('seats')}>
+          <TextField label="Seats" optional value={seats} onChangeText={(t) => setSeats(t.replace(/\D/g, ''))} keyboardType="number-pad" error={errors.seats} />
         </View>
         <SelectField label="Price level" optional value={segment} onChange={setSegment} options={(opts?.segments ?? []).map((o) => ({ value: String(o.value), label: o.label }))} />
         <SelectField
@@ -233,14 +243,17 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
         Where
       </Text>
       <Card padded style={styles.card}>
+        <OutletLocationField
+          stamp={shownStamp}
+          mapFrame={opts?.map_frame ?? null}
+          canSearch={!!opts?.map_search}
+          onChange={setStamp}
+          onPlace={applyPlace}
+        />
         <View {...scroll.anchor('address')}>
           <TextField label="Address" optional value={address} onChangeText={setAddress} multiline error={errors.address} />
         </View>
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <TextField label="Postcode" optional value={postcode} onChangeText={setPostcode} keyboardType="number-pad" />
-          </View>
-        </View>
+        <TextField label="Postcode" optional value={postcode} onChangeText={setPostcode} keyboardType="number-pad" />
         <SelectField
           label="State"
           optional
@@ -253,31 +266,13 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
           options={(opts?.states ?? []).map((o) => ({ value: Number(o.value), label: o.label }))}
         />
         <SelectField label="City" optional searchable value={cityId} onChange={setCityId} options={cities.map((o) => ({ value: Number(o.value), label: o.label }))} />
-        <PressableScale
-          onPress={doStamp}
-          accessibilityRole="button"
-          accessibilityHint="We only store your GPS location when you stamp."
-          style={[styles.stamp, { borderColor: shownStamp ? colors.tones.good.dot : '#84ADC2', backgroundColor: shownStamp ? colors.tones.good.tile : colors.panel }]}
-        >
-          <Icon name="pin" size={22} color={shownStamp ? colors.tones.good.ink : colors.brand} />
-          <View style={styles.flex}>
-            <Text variant="bodyStrong" color={shownStamp ? colors.tones.good.ink : colors.ink}>
-              {shownStamp ? 'Location stamped' : 'Stamp the outlet’s location'}
-            </Text>
-            <Text variant="footnote" color="ink2">
-              {shownStamp
-                ? `${formatDate(shownStamp.captured_at)}, ${formatTime(shownStamp.captured_at)}. Tap to stamp again while you are at the outlet.`
-                : 'Do this while you are at the outlet. We only store your location when you stamp.'}
-            </Text>
-          </View>
-        </PressableScale>
       </Card>
 
       <Text variant="label" color="ink2" style={styles.section} accessibilityRole="header">
         What the outlet needs
       </Text>
       <Text variant="footnote" color="ink2" style={styles.sectionNote}>
-        What the owner tells you. Drink ideas use it. Leave anything you don’t know empty.
+        What the owner tells you. Product suggestions use it. Leave anything you don’t know empty.
       </Text>
       <Card padded style={styles.card}>
         <SelectField<string>
@@ -351,7 +346,5 @@ const styles = StyleSheet.create({
   section: { marginTop: 22, marginBottom: 8, marginHorizontal: 20 },
   sectionNote: { marginTop: -4, marginBottom: 10, marginHorizontal: 20 },
   card: { marginHorizontal: space.gutter, borderRadius: radius.card, gap: 16 },
-  row: { flexDirection: 'row', gap: 12 },
-  stamp: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.inner, borderWidth: 1.5, borderStyle: 'dashed' },
   gap: { gap: 8 },
 });

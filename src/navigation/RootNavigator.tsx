@@ -21,6 +21,7 @@ import { MyVisitsScreen } from '../features/me/MyVisitsScreen';
 import { AskRondaScreen } from '../features/outlets/AskRondaScreen';
 import { OutletDetailsScreen } from '../features/outlets/OutletDetailsScreen';
 import { OutletDocumentsScreen } from '../features/outlets/OutletDocumentsScreen';
+import { OutletFormsScreen } from '../features/outlets/OutletFormsScreen';
 import { OutletFormScreen } from '../features/outlets/OutletFormScreen';
 import { OutletOrdersScreen } from '../features/outlets/OutletOrdersScreen';
 import { OutletScreen } from '../features/outlets/OutletScreen';
@@ -29,8 +30,7 @@ import { OutletTasksScreen } from '../features/outlets/OutletTasksScreen';
 import { OutletVisitsScreen } from '../features/outlets/OutletVisitsScreen';
 import { PickOutletScreen } from '../features/outlets/PickOutletScreen';
 import { VisitBriefScreen } from '../features/outlets/VisitBriefScreen';
-import { DrinkIdeasScreen } from '../features/menu/DrinkIdeasScreen';
-import { ScanMenuScreen } from '../features/menu/ScanMenuScreen';
+import { ProductSuggestionsScreen } from '../features/suggestions/ProductSuggestionsScreen';
 import { LogVisitScreen } from '../features/record/LogVisitScreen';
 import { OrderSentScreen } from '../features/record/OrderSentScreen';
 import { RecordOrderScreen } from '../features/record/RecordOrderScreen';
@@ -161,9 +161,9 @@ export function RootNavigator() {
         <Stack.Screen name="OutletOrders" component={OutletOrdersScreen} />
         <Stack.Screen name="OutletTasks" component={OutletTasksScreen} />
         <Stack.Screen name="OutletDetails" component={OutletDetailsScreen} />
-        <Stack.Screen name="ScanMenu" component={ScanMenuScreen} />
-        <Stack.Screen name="DrinkIdeas" component={DrinkIdeasScreen} />
+        <Stack.Screen name="ProductSuggestions" component={ProductSuggestionsScreen} />
         <Stack.Screen name="OutletDocuments" component={OutletDocumentsScreen} />
+        <Stack.Screen name="OutletForms" component={OutletFormsScreen} />
         <Stack.Screen name="VisitBrief" component={VisitBriefScreen} />
         <Stack.Screen name="VisitReport" component={VisitReportScreen} />
 

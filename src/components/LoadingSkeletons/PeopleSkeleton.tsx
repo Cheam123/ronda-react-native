@@ -33,7 +33,7 @@ const LOAD = { fontSize: 12, lineHeight: 16 };
 const styles = StyleSheet.create({
   // As the real row: the gutter at the sides, 10 between cards.
   row: { flexDirection: 'row', gap: 10, paddingHorizontal: space.gutter, paddingVertical: 2 },
-  card: { borderRadius: radius.tile, borderWidth: 1, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 6, alignItems: 'center', gap: 8 },
+  card: { borderRadius: radius.tile, borderWidth: 1, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 10, alignItems: 'center', gap: 8 },
   name: { width: '62%' },
   load: { marginTop: -4, alignSelf: 'stretch', alignItems: 'center' },
   loadLine: { width: '50%' },
