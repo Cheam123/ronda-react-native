@@ -59,6 +59,7 @@ export interface RoundOutlet {
   lead_id: number;
   name: string;
   customer: boolean;
+  area: { id: number; label: string } | null;
   /** The follow-up date the last visit report set ("2026-12-02"). */
   due_date: string;
   /** "2 Dec". */

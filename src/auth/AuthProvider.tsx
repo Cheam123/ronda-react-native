@@ -27,6 +27,7 @@ const ABILITY_TYPES: Record<keyof Omit<Abilities, 'can_assign_subscribers'>, Use
   form_creation: [0],
   form_admin: [0],
   manage_product: [0],
+  manage_area: [0],
   record_order: [0, 1, 2],
   manage_order: [0, 1],
 };

@@ -83,6 +83,7 @@ export interface TaskListParams extends Query {
   search?: string;
   lead_id?: number;
   subscriber?: number;
+  area?: number;
   per_page?: number;
   page?: number;
   sortBy?: string;

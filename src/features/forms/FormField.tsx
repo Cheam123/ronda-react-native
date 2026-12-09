@@ -2,20 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { LocalFile } from '../../api/client';
-import type { PreviousAnswer } from '../../api/forms';
 import type { MediaSet } from '../../api/tasks';
-import { Button } from '../../components/Button';
 import { DateField } from '../../components/DateField';
 import { Icon } from '../../components/Icon';
 import { PhotoStrip, RemotePhotos } from '../../components/PhotoStrip';
 import { PressableScale } from '../../components/Pressable';
 import { SelectField } from '../../components/SelectField';
-import { Sheet, type SheetHandle } from '../../components/Sheet';
 import { StampButton, StampedCard } from '../../components/StampCard';
 import { Text } from '../../components/Text';
 import { TextField } from '../../components/TextField';
 import { isEmptyValue } from '../../lib/forms/conditions';
-import { displayValue, fileItems, isGps, optionGroups, optionList, peopleFor } from '../../lib/forms/schema';
+import { displayValue, isGps, optionGroups, optionList, peopleFor } from '../../lib/forms/schema';
 import type { AnswerValue, FieldElement, FormElement, GpsAnswer, Person } from '../../lib/forms/types';
 import { haptic } from '../../lib/haptics';
 import { stampLocation } from '../../lib/location';
@@ -45,8 +42,8 @@ export interface FieldProps {
   storedFiles?: MediaSet | null;
   people: Person[];
   error?: string;
-  /** The answer given last round: behind a button, never filled in. */
-  previous?: PreviousAnswer;
+  /** The answer given last round, shown as a hint and never filled in. */
+  previous?: AnswerValue;
   /** "Shown because you chose Partly." */
   because?: string | null;
 }
@@ -79,21 +76,10 @@ function Reveal({ because, children }: { because: string; children: React.ReactN
   );
 }
 
-/** A field to answer and, when it came back for another round, a button for what it said last time. */
-export function FormField({ previous, ...props }: FieldProps) {
-  const input = <FieldInput {...props} />;
-  if (!previous || isEmptyValue(previous.value)) return input;
-  return (
-    <View>
-      {input}
-      <PreviousAnswerButton element={props.element} previous={previous} people={peopleFor(props.element, props.people)} />
-    </View>
-  );
-}
-
-function FieldInput({ element, value, onChange, files, onFiles, storedFiles, people, error }: Omit<FieldProps, 'previous'>) {
+export function FormField({ element, value, onChange, files, onFiles, storedFiles, people, error, previous }: FieldProps) {
   const optional = !element.mandatory;
   const offered = peopleFor(element, people);
+  const last = previous !== undefined && !isEmptyValue(previous) ? `Last time: ${displayValue(element, previous, new Map(offered.map((p) => [p.id, p.name])))}` : null;
   const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
   switch (element.type) {
@@ -113,6 +99,7 @@ function FieldInput({ element, value, onChange, files, onFiles, storedFiles, peo
           autoComplete={element.type === 'email' ? 'email' : element.type === 'tel' ? 'tel' : 'off'}
           placeholder={element.placeholder ?? undefined}
           error={error}
+          hint={last ?? undefined}
         />
       );
     case 'number':
@@ -125,19 +112,19 @@ function FieldInput({ element, value, onChange, files, onFiles, storedFiles, peo
           keyboardType="decimal-pad"
           placeholder={element.placeholder ?? undefined}
           error={error}
-          hint={rangeHint(element) ?? undefined}
+          hint={last ?? rangeHint(element) ?? undefined}
         />
       );
     case 'date':
     case 'time':
-      return <DateTimeInput element={element} value={text} onChange={onChange} error={error} />;
+      return <DateTimeInput element={element} value={text} onChange={onChange} error={error} hint={last} />;
     case 'select':
-      return <SingleChoice element={element} value={text || null} onChange={onChange} error={error} />;
+      return <SingleChoice element={element} value={text || null} onChange={onChange} error={error} hint={last} />;
     case 'multi-choice':
     case 'multi-select':
-      return <ManyChoice element={element} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} error={error} />;
+      return <ManyChoice element={element} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} error={error} hint={last} />;
     case 'checkbox':
-      return <Checkboxes element={element} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} error={error} />;
+      return <Checkboxes element={element} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} error={error} hint={last} />;
     case 'user': {
       const chosen = value != null && value !== '' ? Number(Array.isArray(value) ? value[0] : value) : null;
       // A deactivated person is not offered, unless they are the answer already.
@@ -152,6 +139,7 @@ function FieldInput({ element, value, onChange, files, onFiles, storedFiles, peo
           onChange={(id) => onChange(id ?? null)}
           placeholder="Choose a person"
           error={error}
+          hint={last ?? undefined}
         />
       );
     }
@@ -201,54 +189,6 @@ function Feedback({ error, hint }: { error?: string; hint?: string | null }) {
       {hint}
     </Text>
   ) : null;
-}
-
-/* ----- last round's answer ----- */
-
-/**
- * "Show previous answer" under a field that came back for another round, and
- * the sheet it opens. For reading only: a new round is a fresh answer, so
- * nothing from it is filled in (FormsController::getEntry says the same).
- */
-function PreviousAnswerButton({ element, previous, people }: { element: FieldElement; previous: PreviousAnswer; people: Person[] }) {
-  const sheet = useRef<SheetHandle>(null);
-  const files = element.type === 'file' ? fileItems(previous.value) : [];
-  // The server names a Person answer even when the app's list lacks them.
-  const shown = element.type === 'user' && previous.text ? previous.text : displayValue(element, previous.value, new Map(people.map((p) => [p.id, p.name])));
-  const round = previous.round ? ` in round ${previous.round}` : '';
-  const who = previous.actor ? `${previous.actor} answered this${round}.` : `Answered${round}.`;
-
-  return (
-    <>
-      <PressableScale
-        onPress={() => sheet.current?.open()}
-        accessibilityRole="button"
-        accessibilityHint={`Shows what ${element.label} was answered with last time`}
-        style={styles.previousButton}
-      >
-        <Text variant="captionStrong" color="link" style={styles.link15}>
-          Show previous answer
-        </Text>
-      </PressableScale>
-      <Sheet ref={sheet} title="Previous answer" subtitle={who} fit footer={<Button label="Done" variant="secondary" style={styles.flex} onPress={() => sheet.current?.close()} />}>
-        <View style={styles.previousBody} accessible={files.length === 0} accessibilityLabel={files.length === 0 ? `${element.label}: ${shown}` : undefined}>
-          <Text variant="subhead" color="ink2">
-            {element.label}
-          </Text>
-          {files.length > 0 ? (
-            <RemotePhotos files={files.map((f, i) => ({ id: i, file_path: f.url, name: f.name }))} size={72} />
-          ) : (
-            <Text variant="body" style={styles.previousValue}>
-              {shown}
-            </Text>
-          )}
-        </View>
-        <Text variant="footnote" color="ink2" style={styles.previousNote}>
-          This is only for reference. It is not copied into your new answer.
-        </Text>
-      </Sheet>
-    </>
-  );
 }
 
 /* ----- date and time ----- */
@@ -566,10 +506,4 @@ const styles = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   flush: { marginTop: 0, marginHorizontal: 0 },
-  // The app's text-button size (FillFormScreen's textButton), left under the field.
-  previousButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
-  link15: { fontSize: 15 },
-  previousBody: { gap: 4, marginTop: 20 },
-  previousValue: { fontFamily: fonts.medium },
-  previousNote: { marginTop: 16 },
 });

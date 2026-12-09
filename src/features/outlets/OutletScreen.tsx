@@ -98,7 +98,7 @@ export function OutletScreen({ route, navigation }: RootScreenProps<'Outlet'>) {
   const waiting = recordList.filter((r) => r.status === 'pending').length;
   const taskList = tasks.data?.tasks ?? [];
   const overdueTasks = taskList.filter((t) => t.risk === 'overdue').length;
-  const details = [o.business_category, o.size_band_label?.toLowerCase()].filter(Boolean).join(' · ');
+  const details = [o.business_category, o.size_band_label?.toLowerCase(), o.seats ? `${o.seats} seats` : null, o.segment_label?.toLowerCase()].filter(Boolean).join(' · ');
   const files = (media.data?.media.length ?? 0) + (media.data?.documents.length ?? 0);
   const stampedAt = parseDate(o.location?.captured_at ?? null);
 
