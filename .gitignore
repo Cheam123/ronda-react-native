@@ -44,3 +44,4 @@ yarn-error.*
 /docs
 .claude
 .agents
+/google-services.json
