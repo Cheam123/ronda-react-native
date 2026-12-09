@@ -58,19 +58,12 @@ export interface OutletRow {
   next_due_at: string | null;
   size_band: string | null;
   size_band_label: string | null;
-  seats: number | null;
-  segment: string | null;
-  segment_label: string | null;
   /** Missing from a server older than the halal question. */
   is_halal?: boolean | null;
   /** Customer group keys the rep picked. */
   main_customers?: string[];
-  /** Drink kind keys that sell best there. Missing from an older server. */
-  best_selling_kinds?: string[];
   /** What the owner wants to improve, as goal keys. Missing from an older server. */
   improvement_goals?: string[];
-  /** What a usual drink costs there, in RM. Null when not stated. */
-  typical_drink_price?: number | null;
   /** The same needs with readable names, for showing only. Missing from an older server. */
   needs?: OutletNeeds;
   /** What is around the outlet; null before it was ever looked up. Missing from an older server. */
@@ -96,7 +89,6 @@ export interface OutletListResult {
 export interface OutletListParams extends Query {
   search?: string;
   kind?: 'customer' | 'prospect';
-  area?: number;
   sort?: 'open_work';
   per_page?: number;
   page?: number;
@@ -161,11 +153,8 @@ export interface OutletFilterOptions {
   states: FilterOption[];
   cities: (FilterOption & { state_id?: number })[];
   size_bands: FilterOption[];
-  segments: FilterOption[];
   /** The 8 customer groups, for "Main customers". Missing from an older server. */
   customer_groups?: FilterOption[];
-  /** The 8 kinds of drink, for "Their best-selling drinks". Missing from an older server. */
-  drink_kinds?: FilterOption[];
   /** What an outlet can want to improve. Missing from an older server. */
   goals?: FilterOption[];
   /** The map page for the map picker; null (or missing) until the server has a map key, and the form keeps Stamp location. */
@@ -216,9 +205,7 @@ export async function fetchPlaceAt(lat: number, lng: number): Promise<MapPlace |
 /** What the outlet needs, with readable names. */
 export interface OutletNeeds {
   main_customers: string[];
-  best_selling_kinds: string[];
   improvement_goals: string[];
-  typical_drink_price: number | null;
 }
 
 export const outletKeys = {
@@ -290,18 +277,12 @@ export interface OutletInput {
   businesscat?: number | null;
   leadsource?: number | null;
   size_band?: string | null;
-  seats?: number | null;
-  segment?: string | null;
   /** True: only stocks halal products. Null: not stated. Left out: keep what is saved. */
   is_halal?: boolean | null;
   /** Customer group keys. An empty list clears the answer. */
   main_customers?: string[];
-  /** Drink kind keys. An empty list clears the answer. */
-  best_selling_kinds?: string[];
   /** Goal keys. An empty list clears the answer. */
   improvement_goals?: string[];
-  /** RM. Null clears the answer. */
-  typical_drink_price?: number | null;
   remark?: string | null;
   customer_id?: string | null;
   gps?: GpsStamp | null;
@@ -317,7 +298,7 @@ export async function saveOutlet(input: OutletInput): Promise<{ id: number }> {
   };
   if (gps !== undefined) fields.gps = gps ? JSON.stringify(gps) : '';
   // An empty list would send nothing, which the server reads as "keep the saved answer": send a blank to clear it.
-  for (const key of ['main_customers', 'best_selling_kinds', 'improvement_goals'] as const) {
+  for (const key of ['main_customers', 'improvement_goals'] as const) {
     const list = rest[key];
     if (Array.isArray(list) && list.length === 0) fields[key] = null;
   }

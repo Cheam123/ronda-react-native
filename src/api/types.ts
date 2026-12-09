@@ -15,7 +15,6 @@ export interface Abilities {
   form_creation: boolean;
   form_admin: boolean;
   manage_product: boolean;
-  manage_area: boolean;
   record_order: boolean;
   manage_order: boolean;
   can_assign_subscribers?: boolean;

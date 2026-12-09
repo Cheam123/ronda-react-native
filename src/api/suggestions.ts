@@ -17,25 +17,35 @@ export interface ProductSuggestion {
   reasons: string[];
   /** How the outlet could use it: drinks it makes, and other uses. */
   uses: { drinks: string[]; other: string[] };
-  /** Other products it goes with, by name. */
-  goes_with: string[];
   /** One line the rep could say, built from the facts. */
   talking_point: string;
   unit: string | null;
   unit_price: number;
-  /** A starting monthly quantity, scaled to the outlet's seats; null when the product has no typical month. */
-  quantity: number | null;
-  monthly_value: number | null;
 }
 
 export type SuggestionStatus =
-  "interested" | "not_interested" | "already_using" | "not_pitched";
+  | "interested"
+  | "not_interested"
+  | "not_applicable"
+  | "already_using"
+  | "follow_up";
 
 /** Each product's newest answer, reason and note, by product id. */
 export interface SuggestionAnswers {
   product_feedback: Record<string, SuggestionStatus>;
   product_reasons: Record<string, string>;
   product_notes: Record<string, string>;
+}
+
+/** Claude's reading of an outlet's opportunities, written on the server in the background. Possibilities, not facts. */
+export interface OutletOpportunity {
+  summary: string | null;
+  characteristics: string[];
+  opportunities: string[];
+  needs: string[];
+  written_at: string | null;
+  /** "9 Dec 2026" */
+  date_label: string | null;
 }
 
 /** An outlet's product suggestions as they stand now. */
@@ -46,7 +56,9 @@ export interface ProductSuggestions {
   more: ProductSuggestion[];
   /** The settings version they were worked out with. */
   version: number;
-  /** What they were worked out from: "what the owner told you", "their main customers"… */
+  /** Claude's reading of the outlet; null before there is one (or from an older server). */
+  opportunity?: OutletOpportunity | null;
+  /** What they were worked out from: "their outlet type", "their main customers"… */
   based_on: string[];
   /** What would make them closer, most useful first. */
   missing: string[];

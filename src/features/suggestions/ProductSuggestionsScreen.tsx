@@ -6,6 +6,7 @@ import {
   answerSuggestion,
   fetchProductSuggestions,
   suggestionKeys,
+  type OutletOpportunity,
   type ProductSuggestion,
   type ProductSuggestions,
   type SuggestionStatus,
@@ -32,12 +33,13 @@ import { radius, space } from "../../theme/tokens";
 /** Reasons shown before "more reasons"; the strongest come first. */
 const REASONS_SHOWN = 3;
 
-/** The four answers, two a row; the full wording is each button's spoken name. */
+/** The five answers, two a row; the full wording is each button's spoken name. */
 const ANSWERS: { status: SuggestionStatus; label: string }[] = [
   { status: "interested", label: "Interested" },
   { status: "not_interested", label: "Not interested" },
+  { status: "not_applicable", label: "Not applicable" },
   { status: "already_using", label: "Already using" },
-  { status: "not_pitched", label: "Not pitched" },
+  { status: "follow_up", label: "Follow up" },
 ];
 
 /** The card's padding, and the answer buttons' gap and side padding. */
@@ -46,9 +48,6 @@ const ANSWER_GAP = 8;
 const ANSWER_PADDING = 10;
 /** "Not interested", the longest answer, in the medium button's 15 pt semibold (about 104 pt). */
 const LONGEST_ANSWER = 106;
-
-/** Short units stay as they are ("3 kg"); words count ("1 box", "3 boxes"). */
-const ABBREVIATED_UNIT = /^(kg|g|mg|l|ml|pcs?)$/i;
 
 /**
  * The catalogue products that fit this outlet best, from its profile and
@@ -158,7 +157,8 @@ export function ProductSuggestionsScreen({
                 suggested: [
                   {
                     productId: item.product_id,
-                    quantity: item.quantity,
+                    // No starting amount: the rep picks the quantity.
+                    quantity: null,
                     suggestionId: item.suggestion_id ?? undefined,
                   },
                 ],
@@ -173,10 +173,13 @@ export function ProductSuggestionsScreen({
       <Text variant="title" accessibilityRole="header" style={styles.title}>
         Product suggestions
       </Text>
+      {data?.opportunity ? (
+        <Opportunity opportunity={data.opportunity} />
+      ) : null}
       {data?.based_on.length ? (
         <Text variant="body" color="ink2" style={styles.lead}>
-          Based on {listWords(data.based_on)}. Worked out by Ronda&apos;s rules,
-          not by AI.
+          Based on {listWords(data.based_on)}. Ronda ranks the products; Claude
+          never picks them.
         </Text>
       ) : null}
       {data?.missing.length ? (
@@ -217,7 +220,7 @@ export function ProductSuggestionsScreen({
             body={
               data.based_on.length
                 ? "Nothing in the catalogue fits this outlet well enough right now, or it already buys or turned down the ones that would."
-                : "Too little is known about this outlet. Fill in its type, main customers and what it needs on the outlet form."
+                : "Too little is known about this outlet. Fill in its type and main customers on the outlet form, and put it on the map."
             }
             action={
               abilities.edit_lead
@@ -304,11 +307,10 @@ function SuggestionCard({
   const reasons = allReasons
     ? item.reasons
     : item.reasons.slice(0, REASONS_SHOWN);
-  const turnedDown = status === "not_interested" || status === "already_using";
-  const quantity =
-    item.quantity === null
-      ? null
-      : amount(Number(item.quantity.toFixed(2)), item.unit);
+  const turnedDown =
+    status === "not_interested" ||
+    status === "not_applicable" ||
+    status === "already_using";
   // Two answers a row only while "Not interested" fits on one line in half
   // the card; otherwise one a row, so a word is never broken across two lines.
   const half =
@@ -387,20 +389,9 @@ function SuggestionCard({
         </View>
       ) : null}
 
-      {item.goes_with.length ? (
-        <Text variant="subhead" color="ink2" style={styles.gap}>
-          Goes with {item.goes_with.join(", ")}
-        </Text>
-      ) : null}
-
       <Text variant="subhead" style={styles.gap}>
         You could say: “{item.talking_point}”
       </Text>
-      {quantity && item.monthly_value !== null ? (
-        <Text variant="caption" color="ink2" style={styles.meta}>
-          A starting month: {quantity}, about {formatMoney(item.monthly_value)}
-        </Text>
-      ) : null}
 
       <View
         style={[
@@ -451,7 +442,7 @@ function SuggestionCard({
       ) : null}
       {onOrder ? (
         <Button
-          label={quantity ? `Order ${quantity}` : "Order this product"}
+          label="Order this product"
           size="medium"
           variant="ghost"
           style={styles.order}
@@ -462,12 +453,37 @@ function SuggestionCard({
   );
 }
 
-/** "2 kg", "1 box", "3 bottles" */
-function amount(quantity: number, unit: string | null): string {
-  if (!unit) return String(quantity);
-  if (quantity === 1 || ABBREVIATED_UNIT.test(unit))
-    return `${quantity} ${unit}`;
-  return `${quantity} ${/(s|x|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`}`;
+/**
+ * Claude's reading of the outlet, written on the server from its type,
+ * customers, goals and area: possibilities the rep can check on the visit.
+ */
+function Opportunity({ opportunity }: { opportunity: OutletOpportunity }) {
+  const colors = useColors();
+  const lines = [...opportunity.opportunities, ...opportunity.needs];
+
+  return (
+    <View
+      style={[styles.opportunity, { borderColor: colors.divider }]}
+      accessibilityLabel="What Ronda sees in this outlet"
+    >
+      <Text variant="label" color="ink2" accessibilityRole="header">
+        What Ronda sees in this outlet
+      </Text>
+      {opportunity.summary ? (
+        <Text variant="body">{opportunity.summary}</Text>
+      ) : null}
+      {lines.map((line) => (
+        <Text key={line} variant="subhead">
+          • {line}
+        </Text>
+      ))}
+      <Text variant="caption" color="ink2">
+        Possibilities, not facts. Written by Claude
+        {opportunity.date_label ? ` on ${opportunity.date_label}` : ""} from the
+        outlet&apos;s details and area.
+      </Text>
+    </View>
+  );
 }
 
 /** "a, b and c" */
@@ -483,6 +499,14 @@ const styles = StyleSheet.create({
   title: { marginHorizontal: 20, marginTop: 8 },
   lead: { marginHorizontal: 20, marginTop: 4 },
   missing: { marginHorizontal: 20, marginTop: 8, gap: 2 },
+  opportunity: {
+    marginHorizontal: space.gutter,
+    marginTop: 12,
+    padding: 14,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    gap: 6,
+  },
   block: { marginTop: 20 },
   card: {
     marginHorizontal: space.gutter,

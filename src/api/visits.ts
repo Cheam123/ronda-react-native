@@ -128,8 +128,3 @@ export async function fetchRecentReports(params: RecentReportParams = {}): Promi
   return body.data ?? [];
 }
 
-/** The sales areas (IFE areas), for the manager's More filters. */
-export async function fetchAreas(): Promise<{ id: number; name: string }[]> {
-  const body = await api.get<{ areas?: { value: number | string; label: string }[] }>('ife/fields', { requireLeads: 'false' });
-  return (body.areas ?? []).map((a) => ({ id: Number(a.value), name: a.label }));
-}
