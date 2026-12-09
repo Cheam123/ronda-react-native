@@ -9,7 +9,7 @@ import { LoadError } from '../../components/EmptyState';
 import { DetailsSkeleton } from '../../components/LoadingSkeletons';
 import { DetailScreen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { formatDate, formatMoney } from '../../lib/format';
+import { formatDate } from '../../lib/format';
 import { outletName } from '../../lib/outletCopy';
 import { failedToLoad } from '../../lib/query';
 import type { RootScreenProps } from '../../navigation/types';
@@ -34,17 +34,14 @@ export function OutletDetailsScreen({ route, navigation }: RootScreenProps<'Outl
             { label: 'Customer ID', value: o.customer_id, mono: true },
             { label: 'Type', value: o.business_category },
             { label: 'Size', value: o.size_band_label },
-            { label: 'Seats', value: o.seats ? String(o.seats) : null },
-            { label: 'Price level', value: o.segment_label },
+            { label: 'Halal only', value: o.is_halal == null ? null : o.is_halal ? 'Yes' : 'No' },
           ],
         },
         {
           title: 'What the outlet needs',
           rows: [
             { label: 'Main customers', value: o.needs?.main_customers.join(', ') },
-            { label: 'Best-selling drinks', value: o.needs?.best_selling_kinds.join(', ') },
             { label: 'Wants to', value: o.needs?.improvement_goals.join(', ') },
-            { label: 'Typical drink price', value: o.needs?.typical_drink_price != null ? formatMoney(o.needs.typical_drink_price) : null },
           ],
         },
         {

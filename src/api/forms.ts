@@ -149,12 +149,22 @@ export interface ApprovalRow {
   remark: string | null;
 }
 
+/** An earlier round of a phase that came back (FormApprovalService::previousRounds). */
 export interface PreviousRound {
-  iteration: number;
-  stage?: string | null;
-  acted_by_name?: string | null;
-  acted_at?: string | null;
-  answers?: { id: string; label: string; value: AnswerValue }[];
+  round: number;
+  closed_at: string | null;
+  handled_by: { id: number; name: string }[];
+  answers: { id: string; label: string; type: string; value: AnswerValue; text: string }[];
+}
+
+/** The last answer a field got in an earlier round (FormApprovalService::latestPreviousAnswers). */
+export interface PreviousAnswer {
+  value: AnswerValue;
+  /** The server's one line for it; names a Person answer even when the app's list lacks them. */
+  text: string;
+  round: number;
+  /** Who handled that round, names joined. */
+  actor: string;
 }
 
 export interface Entry {
@@ -182,8 +192,8 @@ export interface Entry {
   stage_type: 'approval' | 'fill' | null;
   editable_element_ids: string[];
   previous_rounds: PreviousRound[];
-  /** The last answer per field the caller fills in again: a hint, never a pre-fill. */
-  previous_answers: Record<string, AnswerValue>;
+  /** The last answer per field the caller fills in again: for reference, never a pre-fill. */
+  previous_answers: Record<string, PreviousAnswer>;
 }
 
 export interface ParentOption {

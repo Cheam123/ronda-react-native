@@ -19,10 +19,7 @@ import { OutletLocationField } from './OutletLocationField';
 
 /** Add an outlet, or change one. The server calls it a lead. */
 /** Fields that can carry an error, top to bottom, so a failed save shows the first. */
-const FIELD_ORDER = ['business_name', 'name', 'seats', 'mobile', 'email', 'address', 'typical_drink_price'];
-
-/** A typical drink price as typed: digits and one decimal point, at most 2 decimals. */
-const priceText = (t: string) => t.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').replace(/(\.\d{2})\d+$/, '$1');
+const FIELD_ORDER = ['business_name', 'name', 'mobile', 'email', 'address'];
 
 export function OutletFormScreen({ route, navigation }: RootScreenProps<'OutletForm'>) {
   const id = route.params?.id;
@@ -54,15 +51,10 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
   const [category, setCategory] = useState<number | null>(o?.business_category_id ?? null);
   const [source, setSource] = useState<number | null>(o?.lead_source_id ?? null);
   const [size, setSize] = useState<string | null>(o?.size_band ?? null);
-  const [seats, setSeats] = useState(o?.seats ? String(o.seats) : '');
-  const [segment, setSegment] = useState<string | null>(o?.segment ?? null);
   const initialHalal = o?.is_halal === true ? 'yes' : o?.is_halal === false ? 'no' : null;
   const [halal, setHalal] = useState<string | null>(initialHalal);
   const [mainCustomers, setMainCustomers] = useState<string[]>(o?.main_customers ?? []);
-  const [bestSellers, setBestSellers] = useState<string[]>(o?.best_selling_kinds ?? []);
   const [goals, setGoals] = useState<string[]>(o?.improvement_goals ?? []);
-  const initialPrice = o?.typical_drink_price != null ? String(o.typical_drink_price) : '';
-  const [price, setPrice] = useState(initialPrice);
   const [customerId, setCustomerId] = useState(o?.customer_id ?? '');
   const [remark, setRemark] = useState(o?.remarks ?? '');
   const [stamp, setStamp] = useState<GpsStamp | null | undefined>(undefined);
@@ -79,12 +71,9 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
     postcode !== (o?.postcode ?? '') ||
     remark !== (o?.remarks ?? '') ||
     customerId !== (o?.customer_id ?? '') ||
-    seats !== (o?.seats ? String(o.seats) : '') ||
     halal !== initialHalal ||
     mainCustomers.join(',') !== (o?.main_customers ?? []).join(',') ||
-    bestSellers.join(',') !== (o?.best_selling_kinds ?? []).join(',') ||
     goals.join(',') !== (o?.improvement_goals ?? []).join(',') ||
-    price !== initialPrice ||
     stamp !== undefined ||
     photos.length > 0;
   const allowLeave = useConfirmLeave(changed, { title: id ? 'Discard your changes?' : 'Discard this outlet?', keep: 'Keep editing' });
@@ -104,13 +93,9 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
         businesscat: category,
         leadsource: source,
         size_band: size,
-        seats: seats ? Number(seats) : null,
-        segment,
         is_halal: halal === 'yes' ? true : halal === 'no' ? false : null,
         main_customers: mainCustomers,
-        best_selling_kinds: bestSellers,
         improvement_goals: goals,
-        typical_drink_price: price ? Number(price) : null,
         customer_id: customerId.trim() || null,
         remark: remark.trim() || null,
         // Only send a stamp when one was taken; leaving it out keeps the saved one.
@@ -141,7 +126,6 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
     if (!shop.trim() && !company.trim()) next.business_name = 'Enter the shop name.';
     if (!mobile.trim()) next.mobile = 'Enter a mobile number.';
     else if (mobile.replace(/\D/g, '').length < 8) next.mobile = 'Check the mobile number.';
-    if (price && !(Number(price) >= 1 && Number(price) <= 100)) next.typical_drink_price = 'Enter a price between RM 1 and RM 100.';
     setErrors(next);
     if (Object.keys(next).length) {
       haptic.error();
@@ -209,10 +193,6 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
         />
         {/* One field a row: side by side, a size band like "Medium (30–60 seats)" wrapped and the labels crowded. */}
         <SelectField label="Size" optional value={size} onChange={setSize} options={(opts?.size_bands ?? []).map((o) => ({ value: String(o.value), label: o.label }))} />
-        <View {...scroll.anchor('seats')}>
-          <TextField label="Seats" optional value={seats} onChangeText={(t) => setSeats(t.replace(/\D/g, ''))} keyboardType="number-pad" error={errors.seats} />
-        </View>
-        <SelectField label="Price level" optional value={segment} onChange={setSegment} options={(opts?.segments ?? []).map((o) => ({ value: String(o.value), label: o.label }))} />
         <SelectField
           label="Only stocks halal products?"
           optional
@@ -285,15 +265,6 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
           hint="Who mostly buys here. Pick as many as apply."
         />
         <SelectField<string>
-          label="Their best-selling drinks"
-          optional
-          multiple
-          value={bestSellers}
-          onChange={(next) => setBestSellers(next)}
-          options={(opts?.drink_kinds ?? []).map((o) => ({ value: String(o.value), label: o.label }))}
-          hint="The kinds of drink that sell most here."
-        />
-        <SelectField<string>
           label="What they want to improve"
           optional
           multiple
@@ -302,23 +273,6 @@ function OutletFormBody({ id, initial: o, navigation }: { id?: number; initial: 
           options={(opts?.goals ?? []).map((o) => ({ value: String(o.value), label: o.label }))}
           hint="Pick everything the owner mentions."
         />
-        <View {...scroll.anchor('typical_drink_price')}>
-          <TextField
-            label="Typical drink price"
-            optional
-            value={price}
-            onChangeText={(t) => setPrice(priceText(t))}
-            keyboardType="decimal-pad"
-            error={errors.typical_drink_price}
-            hint="What a usual drink costs here."
-            leading={
-              <Text variant="body" color="ink2">
-                RM
-              </Text>
-            }
-            maxLength={6}
-          />
-        </View>
       </Card>
 
       <Text variant="label" color="ink2" style={styles.section} accessibilityRole="header">

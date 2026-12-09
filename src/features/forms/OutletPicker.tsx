@@ -19,7 +19,7 @@ export interface PickedOutlet {
   name: string;
 }
 
-const roundNote = (o: RoundOutlet) => (o.visited ? 'visited today' : o.overdue ? 'follow-up overdue' : 'follow-up today');
+const roundNote = (o: RoundOutlet) => (o.visited ? 'Visited today' : o.overdue ? 'Follow-up overdue' : 'Follow-up today');
 const place = (o: OutletRow) => [o.city, o.state].filter(Boolean).join(', ');
 
 /**
@@ -76,7 +76,7 @@ export function OutletPicker({ selected, onPick, error, inSheet = false }: { sel
             </Text>
             <View style={[styles.list, { backgroundColor: colors.panel, borderColor: colors.line }]}>
               {round.map((o, i) => (
-                <Option key={o.lead_id} name={o.name} sub={[o.area?.label, roundNote(o)].filter(Boolean).join(' · ')} chosen={selected?.id === o.lead_id} last={i === round.length - 1} onPress={() => onPick({ id: o.lead_id, name: o.name })} />
+                <Option key={o.lead_id} name={o.name} sub={roundNote(o)} chosen={selected?.id === o.lead_id} last={i === round.length - 1} onPress={() => onPick({ id: o.lead_id, name: o.name })} />
               ))}
             </View>
           </>

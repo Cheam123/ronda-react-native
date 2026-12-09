@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { RoundOutlet, TodaysRound as Round } from '../../api/home';
 import { Button } from '../../components/Button';
 import { Card, ListRow } from '../../components/Card';
-import { Tag } from '../../components/Chips';
 import { Icon } from '../../components/Icon';
 import { Text } from '../../components/Text';
 import { useColors } from '../../theme/ThemeProvider';
@@ -124,7 +123,7 @@ function FocusCard({
   const colors = useColors();
   const due = dueText(o);
   const order = o.last_order_label ? `Last order ${o.last_order_label}` : 'No orders yet';
-  const label = [o.name, due, o.area?.label, o.plan, order, o.idea ? `Suggest: ${o.idea.name}` : null].filter(Boolean).join('. ');
+  const label = [o.name, due, o.plan, order, o.idea ? `Suggest: ${o.idea.name}` : null].filter(Boolean).join('. ');
 
   return (
     <Card style={styles.card}>
@@ -136,7 +135,6 @@ function FocusCard({
               <Text variant="subhead" color={o.overdue ? colors.tones.critical.ink : 'body'} style={styles.strong}>
                 {due}
               </Text>
-              {o.area ? <Tag text={o.area.label} ink={colors.tones.neutral.ink} bg={colors.tones.neutral.tile} /> : null}
             </View>
           </View>
           <Icon name="chevronRight" size={20} color={colors.chevron} strokeWidth={2.2} />
@@ -183,7 +181,7 @@ function RoundRow({ outlet: o, last, onPress }: { outlet: RoundOutlet; last: boo
   const colors = useColors();
   const due = dueText(o);
   return (
-    <ListRow onPress={onPress} divider={!last} chevron accessibilityLabel={[o.name, due, o.area?.label, o.visited ? null : o.plan].filter(Boolean).join('. ')}>
+    <ListRow onPress={onPress} divider={!last} chevron accessibilityLabel={[o.name, due, o.visited ? null : o.plan].filter(Boolean).join('. ')}>
       <View style={styles.flex}>
         <Text variant="rowTitle" color={o.visited ? 'ink2' : 'ink'}>
           {o.name}
@@ -200,7 +198,6 @@ function RoundRow({ outlet: o, last, onPress }: { outlet: RoundOutlet; last: boo
             <Text variant="captionStrong" color={o.overdue ? colors.tones.critical.ink : 'body'}>
               {due}
             </Text>
-            {o.area ? ` · ${o.area.label}` : ''}
           </Text>
         )}
         {!o.visited && o.plan ? (

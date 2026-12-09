@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { errorMessage } from '../../api/client';
 import { fetchPeople, formKeys } from '../../api/forms';
 import { fetchTasks, taskKeys, type TaskListParams, type TaskRow } from '../../api/tasks';
-import { fetchAreas } from '../../api/visits';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { CardSlice } from '../../components/Card';
@@ -38,7 +37,6 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
   const colors = useColors();
   const [focus, setFocus] = useState<MgrFocus>(route.params?.focus ?? 'urgent');
   const [person, setPerson] = useState<number | null>(null);
-  const [area, setArea] = useState<number | null>(null);
   const filters = useRef<SheetHandle>(null);
 
   // A Team tile opens this tab on its chip.
@@ -52,7 +50,7 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
     }, [wanted, navigation]),
   );
 
-  const base: TaskListParams = { ...(person ? { subscriber: person } : {}), ...(area ? { area } : {}) };
+  const base: TaskListParams = person ? { subscriber: person } : {};
   const lists = useQueries({
     queries: CHIPS.map((c) => ({
       queryKey: taskKeys.list({ ...base, focus: c.key }),
@@ -60,13 +58,12 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
     })),
   });
   const people = useQuery({ queryKey: formKeys.people, queryFn: fetchPeople, staleTime: 30 * 60_000 });
-  const areas = useQuery({ queryKey: ['areas'], queryFn: fetchAreas, staleTime: 60 * 60_000 });
 
   const at = CHIPS.findIndex((c) => c.key === focus);
   const current = lists[at];
   const rows = current.data?.tasks ?? [];
   const chip = CHIPS[at];
-  const activeFilters = (person ? 1 : 0) + (area ? 1 : 0);
+  const activeFilters = person ? 1 : 0;
   const refetchAll = () => Promise.all(lists.map((l) => l.refetch()));
   // The list to show, from the filter sheet the button beside the title opens (as on the rep's Tasks and Outlets).
   const shows: FilterOption<MgrFocus>[] = CHIPS.map((c, i) => ({ key: c.key, label: c.label, count: lists[i].data?.tasks.length }));
@@ -84,10 +81,7 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
             label="Clear"
             variant="secondary"
             style={styles.flex}
-            onPress={() => {
-              setPerson(null);
-              setArea(null);
-            }}
+            onPress={() => setPerson(null)}
           />
           <Button label="Show tasks" style={styles.flex} onPress={() => filters.current?.close()} />
         </>
@@ -102,7 +96,6 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
           value={person}
           onChange={setPerson}
         />
-        <SelectField label="Area" placeholder="Every area" options={(areas.data ?? []).map((a) => ({ value: a.id, label: a.name }))} value={area} onChange={setArea} />
       </View>
     </Sheet>
   );
@@ -113,7 +106,7 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
       titleAccessory={
         <>
           <FilterSheet<MgrFocus> title="Show tasks" options={shows} value={focus} onChange={setFocus} />
-          <IconButton onPress={() => filters.current?.open()} accessibilityLabel={`More filters: person, area${activeFilters ? `, ${activeFilters} on` : ''}`} dot={activeFilters > 0}>
+          <IconButton onPress={() => filters.current?.open()} accessibilityLabel={`More filters: person${activeFilters ? ', 1 on' : ''}`} dot={activeFilters > 0}>
             <Icon name="sliders" size={20} color={colors.body} strokeWidth={2} />
           </IconButton>
           <IconButton onPress={() => navigation.navigate('AddTask')} accessibilityLabel="Add a task">
@@ -136,7 +129,7 @@ export function MgrTasksScreen({ route, navigation }: ManagerTabScreenProps<'Mgr
       {/* The choice sits behind the filter button, so the caption names the list first. */}
       <Text variant="captionStrong" color="ink2" style={styles.caption} accessibilityLiveRegion="polite">
         {chip.label} · {chip.caption.charAt(0).toLowerCase() + chip.caption.slice(1)}
-        {activeFilters ? ` · ${[person && people.data?.find((p) => p.id === person)?.name, area && areas.data?.find((a) => a.id === area)?.name].filter(Boolean).join(', ')}` : ''}
+        {person ? ` · ${people.data?.find((p) => p.id === person)?.name ?? 'One person'}` : ''}
       </Text>
 
       {current.isPending ? (

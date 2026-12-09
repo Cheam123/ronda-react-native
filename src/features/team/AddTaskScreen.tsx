@@ -142,13 +142,15 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
   const save = useMutation({
     mutationFn: () => {
       const due = at(dueDay, dueTime);
+      // The person doing it never signs it off or helps on it.
+      const signers = owners.filter((id) => id !== who);
       return createTask({
         title: shownTitle,
         leadId: outletId!,
         subscriber: who!,
-        owners: owners.length ? owners : user ? [user.id] : [],
+        owners: signers.length ? signers : user ? [user.id] : [],
         viewers,
-        subSubscribers: helpers,
+        subSubscribers: helpers.filter((id) => id !== who),
         dueDate: isoDay(due),
         dueTime: clock(due),
         appointmentDate: apptDay ? isoDay(apptDay) : null,
@@ -333,9 +335,9 @@ export function AddTaskScreen({ route, navigation }: RootScreenProps<'AddTask'>)
         </Text>
       </Pressable>
 
-      <Sheet ref={more} title="More people" subtitle="Owners can change the task. Viewers can read it. Helpers do it too." snapPoints={['70%', '92%']}>
+      <Sheet ref={more} title="More people" subtitle="Owners can change the task and sign it off, so never the person doing it. Viewers can read it. Helpers do it too." snapPoints={['70%', '92%']}>
         <View style={styles.sheetFields}>
-          <SelectField<number> multiple searchable label="Owners" options={options} value={owners} onChange={setOwners} placeholder="Just you" />
+          <SelectField<number> multiple searchable label="Owners" options={options.filter((o) => o.value !== who)} value={owners.filter((id) => id !== who)} onChange={setOwners} placeholder="Just you" />
           <SelectField<number> multiple searchable label="Helpers" optional options={options.filter((o) => o.value !== who)} value={helpers} onChange={setHelpers} placeholder="No one" />
           <SelectField<number> multiple searchable label="Viewers" optional options={options} value={viewers} onChange={setViewers} placeholder="No one" />
         </View>
